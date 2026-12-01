@@ -24,6 +24,21 @@ const corsHeaders = [
   { key: "Access-Control-Max-Age", value: "86400" },
 ];
 
+// Node.js built-in modules that mongoose/mongodb depend on
+// These should be excluded from client-side bundles
+const nodeBuiltins = [
+  "async_hooks",
+  "child_process",
+  "dns",
+  "fs",
+  "fs/promises",
+  "net",
+  "tls",
+  "timers",
+  "timers/promises",
+  "diagnostics_channel",
+];
+
 const nextConfig: NextConfig = {
   async headers() {
     return [
@@ -32,6 +47,23 @@ const nextConfig: NextConfig = {
         headers: corsHeaders,
       },
     ];
+  },
+  // Exclude Node.js builtins from client-side bundles
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        ...Object.fromEntries(nodeBuiltins.map((mod) => [mod, false])),
+      };
+    }
+    // Handle node: scheme imports
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "node:fs": false,
+      "node:dns": false,
+      "node:diagnostics_channel": false,
+    };
+    return config;
   },
 };
 

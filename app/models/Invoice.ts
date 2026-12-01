@@ -14,6 +14,12 @@ const InvoiceSchema = new mongoose.Schema(
       default: null,
     },
 
+    billId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Bill",
+      default: null,
+    },
+
     maintenanceId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Maintenance",

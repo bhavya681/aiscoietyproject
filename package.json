@@ -3,12 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "seed:admin": "node --env-file=.env scripts/seed-admin.ts"
+    "test": "node --import ./scripts/register-alias.mjs --env-file=.env.test --test --experimental-strip-types",
+    "seed:admin": "node --import ./scripts/register-alias.mjs --env-file=.env scripts/seed-admin.ts",
+    "promote:platform-admin": "node --import ./scripts/register-alias.mjs --env-file=.env scripts/promote-platform-admin.ts"
   },
   "dependencies": {
     "@langchain/community": "^1.1.29",

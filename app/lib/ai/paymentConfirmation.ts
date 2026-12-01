@@ -62,16 +62,17 @@ type Resolution =
  * Resolves `confirmActionId` (from the UI button) or a natural-language
  * "yes" into a pending action owned by `user`.
  */
-function resolvePendingAction(
+async function resolvePendingAction(
   user: AuthUser,
   message: string,
   confirmActionId: string | undefined
-): Resolution {
+): Promise<Resolution> {
   if (confirmActionId) {
-    const action = getPendingAction(
+    const action = await getPendingAction(
       confirmActionId,
       user.userId,
-      "pay_maintenance"
+      "pay_maintenance",
+      user.societyId
     );
 
     // An id was supplied but it is unknown, expired, already used, or belongs
@@ -80,7 +81,7 @@ function resolvePendingAction(
   }
 
   if (isExplicitConfirmation(message)) {
-    const action = findPendingActionForUser(user.userId);
+    const action = await findPendingActionForUser(user.userId, user.societyId);
 
     return action ? { kind: "action", action } : { kind: "none" };
   }
@@ -95,7 +96,11 @@ export async function handlePaymentConfirmation(options: {
 }): Promise<ConfirmationOutcome> {
   const { user, message, confirmActionId } = options;
 
-  const resolution = resolvePendingAction(user, message, confirmActionId);
+  const resolution = await resolvePendingAction(
+    user,
+    message,
+    confirmActionId
+  );
 
   if (resolution.kind === "none") {
     return { handled: false };
@@ -114,16 +119,44 @@ export async function handlePaymentConfirmation(options: {
 
   const { action } = resolution;
 
-  // Single use: whether the payment succeeds or fails, the confirmation is
-  // spent so a stale confirmation cannot be replayed.
-  consumePendingAction(action.id);
+  if (!action.societyId && !user.societyId) {
+    return {
+      handled: true,
+      response: apiError(
+        "Select an active society before confirming a payment.",
+        400
+      ),
+    };
+  }
+
+  // Single use: claim the action before moving any money. If another request
+  // consumed it first, stop here instead of paying twice.
+  const consumed = await consumePendingAction(action.id);
+
+  if (!consumed) {
+    return {
+      handled: true,
+      response: apiError(
+        "That payment confirmation is invalid or has already been used. " +
+          "Please ask the assistant to pay again.",
+        400
+      ),
+    };
+  }
+
+  const requesterRole =
+    action.societyRole === "owner" || action.societyRole === "admin"
+      ? "admin"
+      : "resident";
 
   const result = await recordMaintenancePayment({
     maintenanceId: action.maintenanceId,
     requesterId: user.userId,
-    requesterRole: user.role,
+    requesterRole,
     paymentMethod: action.paymentMethod,
-    societyId: user.societyId,
+    societyId: action.societyId ?? user.societyId,
+    amountPaise: action.amountPaise,
+    idempotencyKey: action.id,
   });
 
   if (!result.ok) {
@@ -135,10 +168,15 @@ export async function handlePaymentConfirmation(options: {
 
   const amountText = `₹${result.amount.toLocaleString("en-IN")}`;
   const methodText = action.paymentMethod.replace("_", " ");
+  const remainingText = `₹${(result.remainingPaise / 100).toLocaleString("en-IN")}`;
+
+  const settlementText = result.fullySettled
+    ? "Your maintenance for that cycle is now marked paid."
+    : `${remainingText} is still outstanding on that cycle.`;
 
   const confirmationMessage =
     `Payment confirmed. ${amountText} was paid via ${methodText} ` +
-    `(transaction ${result.transactionId}). Your maintenance for that cycle is now marked paid.`;
+    `(transaction ${result.transactionId}). ${settlementText}`;
 
   const ui = [
     "root = Answer([intro, summary, note])",
@@ -147,7 +185,7 @@ export async function handlePaymentConfirmation(options: {
     `paid = Stat("Payment recorded", ${JSON.stringify(
       amountText
     )}, ${JSON.stringify(`Transaction ${result.transactionId}`)}, "success")`,
-    'note = Callout("Your maintenance for this cycle is now marked paid.", "Receipt ready", "success")',
+    `note = Callout(${JSON.stringify(settlementText)}, "Receipt ready", "success")`,
   ].join("\n");
 
   return {
@@ -155,15 +193,15 @@ export async function handlePaymentConfirmation(options: {
     response: apiSuccess(
       {
         ui,
-        payment: {
-          transactionId: result.transactionId,
-          amount: result.amount,
-          method: action.paymentMethod,
-        },
-        source: "confirmation",
-        toolCalls: [
-          { name: "record_maintenance_payment", status: "success" as const },
-        ],
+          payment: {
+            transactionId: result.transactionId,
+            amount: result.amount,
+            method: action.paymentMethod,
+            fullySettled: result.fullySettled,
+            remainingPaise: result.remainingPaise,
+          },
+          source: "confirmation",
+          toolCalls: [{ name: "request_payment", status: "success" as const }],
       },
       confirmationMessage,
       200

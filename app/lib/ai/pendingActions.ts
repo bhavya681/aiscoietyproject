@@ -1,25 +1,8 @@
 import { randomUUID } from "node:crypto";
 
+import { connectDB } from "@/app/lib/mongodb";
+import PendingAction from "@/app/models/PendingAction";
 import type { PaymentMethod } from "@/app/lib/maintenanceService";
-
-/**
- * Application-level confirmation store for financial actions.
- *
- * The AI may *propose* a payment, but it can never execute one. The flow is:
- *
- *   1. The model calls `request_payment`, which only writes a short-lived
- *      "pending action" and asks the resident to confirm.
- *   2. The resident confirms.
- *   3. The route handler validates the confirmation and only then calls
- *      `recordMaintenancePayment`.
- *
- * Because the LLM has no tool that can move money, prompt injection or a
- * confused model cannot skip step 1 or 2.
- *
- * Note: this store is in-memory and per server process. That is the simplest
- * thing that works for a single-instance deployment; use Redis or the database
- * if the app is ever scaled to multiple instances.
- */
 
 const ACTION_TTL_MS = 5 * 60 * 1000;
 
@@ -28,104 +11,139 @@ export type PendingActionType = "pay_maintenance";
 export type PendingAction = {
   id: string;
   type: PendingActionType;
-  /** Owner of the action. Only this user can confirm it. */
   userId: string;
+  societyId?: string;
+  societyRole?: "owner" | "admin" | "resident";
   maintenanceId: string;
   amount: number;
+  amountPaise: number;
   paymentMethod: PaymentMethod;
   createdAt: number;
   expiresAt: number;
 };
 
-const pendingActions = new Map<string, PendingAction>();
+type PendingActionRow = {
+  id: string;
+  type: PendingActionType;
+  userId: unknown;
+  societyId?: unknown;
+  societyRole?: "owner" | "admin" | "resident";
+  maintenanceId: unknown;
+  amount: number;
+  amountPaise: number;
+  paymentMethod: PaymentMethod;
+  createdAt: Date;
+  expiresAt: Date;
+};
 
-function removeExpiredActions(now = Date.now()): void {
-  for (const [id, action] of pendingActions) {
-    if (action.expiresAt <= now) {
-      pendingActions.delete(id);
-    }
-  }
+function serialize(row: PendingActionRow): PendingAction {
+  return {
+    id: row.id,
+    type: row.type,
+    userId: String(row.userId),
+    societyId: row.societyId ? String(row.societyId) : undefined,
+    societyRole: row.societyRole,
+    maintenanceId: String(row.maintenanceId),
+    amount: row.amount,
+    amountPaise: row.amountPaise,
+    paymentMethod: row.paymentMethod,
+    createdAt: row.createdAt.getTime(),
+    expiresAt: row.expiresAt.getTime(),
+  };
 }
 
-export function createPendingPayment(input: {
+export async function createPendingPayment(input: {
   userId: string;
+  societyId?: string;
+  societyRole?: "owner" | "admin" | "resident";
   maintenanceId: string;
   amount: number;
+  amountPaise: number;
   paymentMethod: PaymentMethod;
-}): PendingAction {
-  const now = Date.now();
+}): Promise<PendingAction> {
+  await connectDB();
 
-  removeExpiredActions(now);
+  const now = new Date();
 
-  const action: PendingAction = {
+  await PendingAction.updateMany(
+    { userId: input.userId, status: "pending" },
+    { $set: { status: "superseded" } }
+  );
+
+  const action = await PendingAction.create({
     id: randomUUID(),
     type: "pay_maintenance",
     userId: input.userId,
+    societyId: input.societyId ?? null,
+    societyRole: input.societyRole ?? "resident",
     maintenanceId: input.maintenanceId,
     amount: input.amount,
+    amountPaise: input.amountPaise,
     paymentMethod: input.paymentMethod,
-    createdAt: now,
-    expiresAt: now + ACTION_TTL_MS,
-  };
+    status: "pending",
+    expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
+  });
 
-  // A new request supersedes any earlier request from the same user.
-  for (const [id, existing] of pendingActions) {
-    if (existing.userId === input.userId) {
-      pendingActions.delete(id);
-    }
-  }
-
-  pendingActions.set(action.id, action);
-
-  return action;
+  return serialize(action as unknown as PendingActionRow);
 }
 
-/**
- * Returns the pending action if it exists, is unexpired, belongs to `userId`
- * and is of the expected type. Returns `null` for every other case.
- */
-export function getPendingAction(
+export async function getPendingAction(
   id: string,
   userId: string,
-  type: PendingActionType
-): PendingAction | null {
-  removeExpiredActions();
+  type: PendingActionType,
+  societyId?: string
+): Promise<PendingAction | null> {
+  await connectDB();
 
-  const action = pendingActions.get(id);
+  const filter: Record<string, unknown> = {
+    id,
+    userId,
+    type,
+    status: "pending",
+    expiresAt: { $gt: new Date() },
+  };
 
-  if (!action) {
-    return null;
+  if (societyId) {
+    filter.societyId = societyId;
   }
 
-  if (action.userId !== userId || action.type !== type) {
-    return null;
-  }
+  const action = (await PendingAction.findOne(filter).lean()) as
+    | PendingActionRow
+    | null;
 
-  return action;
+  return action ? serialize(action) : null;
 }
 
-/** Removes an action after it has been executed (single use). */
-export function consumePendingAction(id: string): void {
-  pendingActions.delete(id);
+export async function consumePendingAction(id: string): Promise<boolean> {
+  await connectDB();
+
+  const result = await PendingAction.findOneAndUpdate(
+    { id, status: "pending" },
+    { $set: { status: "consumed", consumedAt: new Date() } }
+  );
+
+  return Boolean(result);
 }
 
-/** The most recent still-pending action for a user, if any. */
-export function findPendingActionForUser(
-  userId: string
-): PendingAction | null {
-  removeExpiredActions();
+export async function findPendingActionForUser(
+  userId: string,
+  societyId?: string
+): Promise<PendingAction | null> {
+  await connectDB();
 
-  let latest: PendingAction | null = null;
+  const filter: Record<string, unknown> = {
+    userId,
+    status: "pending",
+    expiresAt: { $gt: new Date() },
+  };
 
-  for (const action of pendingActions.values()) {
-    if (action.userId !== userId) {
-      continue;
-    }
-
-    if (!latest || action.createdAt > latest.createdAt) {
-      latest = action;
-    }
+  if (societyId) {
+    filter.societyId = societyId;
   }
 
-  return latest;
+  const action = (await PendingAction.findOne(filter)
+    .sort({ createdAt: -1 })
+    .lean()) as PendingActionRow | null;
+
+  return action ? serialize(action) : null;
 }

@@ -8,7 +8,10 @@ import {
   type AuthUser,
 } from "@/app/lib/auth";
 import { connectDB } from "@/app/lib/mongodb";
-import Membership, { type MembershipRole } from "@/app/models/Membership";
+import Membership, {
+  type MembershipRole,
+  type MembershipStatus,
+} from "@/app/models/Membership";
 import Society from "@/app/models/Society";
 import User from "@/app/models/User";
 import type { SocietySummary } from "@/app/lib/types";
@@ -91,6 +94,7 @@ export type SocietyContext = {
   membership: {
     _id: string;
     role: MembershipRole;
+    status: MembershipStatus;
     flat: string;
   };
   societyId: string;
@@ -121,6 +125,7 @@ type SocietyRow = {
 type MembershipRow = {
   _id: unknown;
   role: MembershipRole;
+  status?: MembershipStatus;
   flat?: string;
 };
 
@@ -173,7 +178,7 @@ export async function getSocietyContext(
       .select("_id name slug inviteCode address monthlyMaintenance")
       .lean() as unknown as Promise<SocietyRow | null>,
     Membership.findOne({ userId: auth.userId, societyId: activeId })
-      .select("_id role flat")
+      .select("_id role flat status")
       .lean() as unknown as Promise<MembershipRow | null>,
   ]);
 
@@ -182,6 +187,14 @@ export async function getSocietyContext(
       ok: false,
       status: 404,
       message: "The active society could not be found.",
+    };
+  }
+
+  if (membership.status && membership.status !== "active") {
+    return {
+      ok: false,
+      status: 403,
+      message: "Your membership is not active in this society.",
     };
   }
 
@@ -206,6 +219,7 @@ export async function getSocietyContext(
       membership: {
         _id: String(membership._id),
         role: membership.role,
+        status: membership.status ?? "active",
         flat: membership.flat ?? "",
       },
       societyId: String(society._id),
@@ -237,6 +251,32 @@ export async function requireSocietyAdmin(request: NextRequest): Promise<
     return {
       ok: false,
       response: apiError("Society admin access required.", 403),
+    };
+  }
+
+  return result;
+}
+
+export async function requireSocietyRole(
+  request: NextRequest,
+  roles: readonly MembershipRole[]
+): Promise<
+  | { ok: true; context: SocietyContext }
+  | { ok: false; response: ReturnType<typeof apiError> }
+> {
+  const result = await getSocietyContext(request);
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      response: apiError(result.message, result.status),
+    };
+  }
+
+  if (!roles.includes(result.context.membershipRole)) {
+    return {
+      ok: false,
+      response: apiError("You do not have access to this resource.", 403),
     };
   }
 

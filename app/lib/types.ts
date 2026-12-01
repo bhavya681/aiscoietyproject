@@ -37,6 +37,7 @@ export type Profile = {
   phone: string;
   address: string;
   role: Role;
+  platformAdmin?: boolean;
   activeSocietyId?: string | null;
   activeSociety?: SocietySummary | null;
   societies?: SocietySummary[];
@@ -123,12 +124,32 @@ export function formatCurrency(amount: number): string {
   return `₹${amount.toLocaleString("en-IN")}`;
 }
 
-export function formatDate(value?: string | null): string {
+export function formatDateTime(value?: string | null): string {
   if (!value) {
     return "-";
   }
 
   const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "-";
+  }
+
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function formatDate(value?: string | Date | null): string {
+  if (!value) {
+    return "-";
+  }
+
+  const date = value instanceof Date ? value : new Date(value);
 
   if (Number.isNaN(date.getTime())) {
     return "-";

@@ -64,6 +64,8 @@ export const config = {
     "/api/societies/:path*",
     "/api/maintenance/:path*",
     "/api/ai/:path*",
+    "/api/billing/:path*",
+    "/api/audit-logs/:path*",
     "/api/admin/:path*",
     // Protected pages
     "/dashboard/:path*",

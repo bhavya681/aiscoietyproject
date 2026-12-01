@@ -3,16 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Menu } from "lucide-react";
+import { Building2, Menu, Shield } from "lucide-react";
 
 import type { Profile, Role } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { MobileSidebar } from "./Sidebar";
-
-type NavbarProps = {
-  user?: Profile | null;
-  role?: Role;
-};
+import { cn } from "@/app/lib/utils";
 
 const PAGE_LABELS: Array<{ href: string; label: string }> = [
   { href: "/dashboard", label: "Dashboard" },
@@ -23,6 +19,7 @@ const PAGE_LABELS: Array<{ href: string; label: string }> = [
   { href: "/profile", label: "Profile" },
   { href: "/societies", label: "Societies" },
   { href: "/admin", label: "Admin panel" },
+  { href: "/main-admin", label: "Main Admin" },
 ];
 
 function getPageLabel(pathname: string) {
@@ -32,7 +29,13 @@ function getPageLabel(pathname: string) {
   );
 }
 
-export default function Navbar({ user, role }: NavbarProps) {
+type NavbarProps = {
+  user?: Profile | null;
+  role?: Role;
+  isPlatformAdmin?: boolean;
+};
+
+export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -65,6 +68,7 @@ export default function Navbar({ user, role }: NavbarProps) {
       <MobileSidebar
         user={user}
         role={role}
+        isPlatformAdmin={isPlatformAdmin}
         open={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
       />

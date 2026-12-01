@@ -14,12 +14,14 @@ export type AuthRole = "admin" | "resident";
 export type AuthUser = {
   userId: string;
   role: AuthRole;
+  platformAdmin?: boolean;
   /**
    * Present only when the caller has an active society (set by the AI chat
    * route). Tools use it to scope reads to that society. It is never read from
    * the JWT because a resident can switch societies without re-authenticating.
    */
   societyId?: string;
+  societyRole?: "owner" | "admin" | "resident";
 };
 
 function getJwtSecret(): string {
@@ -52,7 +54,7 @@ function getJwtExpiresIn(): jwt.SignOptions["expiresIn"] {
 
 export function signAuthToken(user: AuthUser): string {
   return jwt.sign(
-    { userId: user.userId, role: user.role },
+    { userId: user.userId, role: user.role, platformAdmin: user.platformAdmin ?? false },
     getJwtSecret(),
     { expiresIn: getJwtExpiresIn() }
   );
@@ -83,6 +85,7 @@ export function verifyAuthToken(token: string | undefined): AuthUser | null {
     return {
       userId: decoded.userId,
       role: decoded.role as AuthRole,
+      platformAdmin: Boolean(decoded.platformAdmin),
     };
   } catch {
     return null;

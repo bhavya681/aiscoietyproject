@@ -40,6 +40,15 @@ const UserSchema = new mongoose.Schema(
     },
 
     /**
+     * Website-wide (platform) administrator flag.
+     * Distinct from per-society admin/owner role in Membership.
+     */
+    platformAdmin: {
+      type: Boolean,
+      default: false,
+    },
+
+    /**
      * The society the account is currently working in.
      *
      * A resident can belong to several societies, so the UI and the API need a
@@ -58,5 +67,7 @@ const UserSchema = new mongoose.Schema(
 );
 
 const User = mongoose.models.User || mongoose.model("User", UserSchema);
+
+UserSchema.index({ platformAdmin: 1 });
 
 export default User;

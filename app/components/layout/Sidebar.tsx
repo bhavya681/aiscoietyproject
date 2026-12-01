@@ -38,6 +38,10 @@ const ADMIN_NAVIGATION = [
   { name: "Admin panel", href: "/admin", icon: Shield },
 ] as const;
 
+const MAIN_ADMIN_NAVIGATION = [
+  { name: "Main Admin", href: "/main-admin", icon: Shield },
+] as const;
+
 const SOCIETY_NAVIGATION = [
   { name: "Your societies", href: "/societies", icon: Building2 },
   { name: "Society chat", href: "/societies/chat", icon: MessageCircle },
@@ -57,10 +61,11 @@ function isActive(pathname: string, href: string) {
 type SidebarProps = {
   role?: Role;
   user?: Profile | null;
+  isPlatformAdmin?: boolean;
   onCollapse?: (collapsed: boolean) => void;
 };
 
-export default function Sidebar({ role, user, onCollapse }: SidebarProps) {
+export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: SidebarProps) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -151,6 +156,17 @@ export default function Sidebar({ role, user, onCollapse }: SidebarProps) {
             <NavGroup
               label="Administration"
               items={ADMIN_NAVIGATION}
+              pathname={pathname}
+              collapsed={collapsed}
+            />
+          </div>
+        )}
+
+        {isPlatformAdmin && (
+          <div className="mt-5">
+            <NavGroup
+              label="Platform Admin"
+              items={MAIN_ADMIN_NAVIGATION}
               pathname={pathname}
               collapsed={collapsed}
             />
@@ -419,11 +435,13 @@ function SidebarAccount({
 export function MobileSidebar({
   user,
   role,
+  isPlatformAdmin,
   open,
   onClose,
 }: {
   user?: Profile | null;
   role?: Role;
+  isPlatformAdmin?: boolean;
   open: boolean;
   onClose: () => void;
 }) {
@@ -434,6 +452,9 @@ export function MobileSidebar({
     { label: "Society", items: SOCIETY_NAVIGATION },
     ...(role === "admin"
       ? [{ label: "Administration", items: ADMIN_NAVIGATION }]
+      : []),
+    ...(isPlatformAdmin
+      ? [{ label: "Platform Admin", items: MAIN_ADMIN_NAVIGATION }]
       : []),
   ];
 

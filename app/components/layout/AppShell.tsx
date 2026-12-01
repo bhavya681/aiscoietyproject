@@ -33,8 +33,6 @@ export default function AppShell({
           setUser(data.profile);
         }
       } catch (error) {
-        // The proxy already redirects signed-out users, so reaching here means
-        // something else went wrong.
         console.error("Failed to load profile:", error);
       }
     }
@@ -49,6 +47,7 @@ export default function AppShell({
   const societyRole = user?.activeSociety?.role;
   const canAdmin =
     societyRole === "owner" || societyRole === "admin";
+  const isPlatformAdmin = user?.platformAdmin ?? false;
   const sidebarRole: Role | undefined = user
     ? canAdmin
       ? "admin"
@@ -57,10 +56,10 @@ export default function AppShell({
 
   return (
     <div className="min-h-dvh bg-background selection:bg-primary/20">
-      <Navbar user={user} role={sidebarRole} />
+      <Navbar user={user} role={sidebarRole} isPlatformAdmin={isPlatformAdmin} />
 
       <div className="flex">
-        <Sidebar role={sidebarRole} user={user} />
+        <Sidebar role={sidebarRole} user={user} isPlatformAdmin={isPlatformAdmin} />
 
         <main
           className={

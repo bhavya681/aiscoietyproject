@@ -59,4 +59,7 @@ const SocietySchema = new mongoose.Schema(
 const Society =
   mongoose.models.Society || mongoose.model("Society", SocietySchema);
 
+SocietySchema.index({ createdBy: 1 });
+SocietySchema.index({ createdAt: -1 });
+
 export default Society;

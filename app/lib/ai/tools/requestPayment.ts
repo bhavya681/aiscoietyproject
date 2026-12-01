@@ -1,7 +1,9 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
+import { isValidObjectId } from "@/app/lib/auth";
 import { connectDB } from "@/app/lib/mongodb";
+import { rupeesToPaise } from "@/app/lib/money";
 import Maintenance from "@/app/models/Maintenance";
 
 import { createPendingPayment } from "../pendingActions";
@@ -30,11 +32,27 @@ export const requestPaymentTool = tool(
       };
     }
 
+    if (!user.societyId) {
+      return {
+        success: false as const,
+        error: "NO_ACTIVE_SOCIETY",
+        message: "Select an active society before paying maintenance.",
+      };
+    }
+
+    if (maintenanceId && !isValidObjectId(maintenanceId)) {
+      return {
+        success: false as const,
+        error: "INVALID_ID",
+        message: "That maintenance record could not be found.",
+      };
+    }
+
     await connectDB();
 
     const filter: Record<string, unknown> = {
       userId: user.userId,
-      ...(user.societyId ? { societyId: user.societyId } : {}),
+      societyId: user.societyId,
     };
 
     if (maintenanceId) {
@@ -63,12 +81,13 @@ export const requestPaymentTool = tool(
       };
     }
 
-    const action = createPendingPayment({
+    const action = await createPendingPayment({
       userId: user.userId,
+      societyId: user.societyId,
+      societyRole: user.societyRole ?? "resident",
       maintenanceId: maintenance._id.toString(),
       amount: maintenance.pendingAmount,
-      // Default to UPI when the resident has not stated a preference; the
-      // resident can still cancel or choose another method on the UI.
+      amountPaise: rupeesToPaise(maintenance.pendingAmount),
       paymentMethod: paymentMethod ?? "upi",
     });
 
@@ -101,7 +120,7 @@ export const requestPaymentTool = tool(
           "Optional maintenance record id. Omit to propose the next unpaid one."
         ),
       paymentMethod: z
-        .enum(["upi", "bank_transfer", "cash", "other"])
+        .enum(["upi", "bank_transfer", "cash", "cheque", "other"])
         .optional()
         .describe(
           "Preferred payment method if the resident already mentioned one."

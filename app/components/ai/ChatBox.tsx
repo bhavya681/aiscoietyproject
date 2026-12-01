@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type FormEvent,
@@ -93,9 +94,101 @@ function saveConversations(conversations: Conversation[]) {
   }
 }
 
+function HistoryPanel({
+  mobile = false,
+  conversations,
+  activeId,
+  onNewChat,
+  onClose,
+  onOpenConversation,
+  onDeleteConversation,
+}: {
+  mobile?: boolean;
+  conversations: Conversation[];
+  activeId: string | null;
+  onNewChat: () => void;
+  onClose: () => void;
+  onOpenConversation: (id: string) => void;
+  onDeleteConversation: (id: string) => void;
+}) {
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-muted/30 dark:bg-card/40">
+      <div className="flex h-14 items-center justify-between gap-2 border-b border-border/60 px-3 sm:h-16">
+        <button
+          type="button"
+          onClick={onNewChat}
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-xl border border-border/70 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-muted dark:bg-card"
+        >
+          <Plus className="h-3.5 w-3.5" /> New chat
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label={mobile ? "Close history" : "Collapse history"}
+          title={mobile ? undefined : "Collapse history"}
+        >
+          {mobile ? (
+            <X className="h-4 w-4" />
+          ) : (
+            <PanelLeftClose className="h-4 w-4" />
+          )}
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        {conversations.length === 0 ? (
+          <p className="px-2 py-6 text-center text-xs text-muted-foreground">No chat history yet.</p>
+        ) : (
+          <div className="space-y-1">
+            {conversations.map((c) => {
+              const active = c.id === activeId;
+              return (
+                <div
+                  key={c.id}
+                  className={cn(
+                    "group flex items-center gap-1 rounded-xl border border-transparent px-1 transition-colors",
+                    active
+                      ? "border-border/70 bg-background shadow-sm dark:bg-card/80"
+                      : "hover:bg-background/70 dark:hover:bg-card/50"
+                  )}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onOpenConversation(c.id)}
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left"
+                  >
+                    <MessageSquare className={cn("h-3.5 w-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
+                    <span className="truncate text-xs font-medium text-foreground">
+                      {c.title || "New chat"}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteConversation(c.id)}
+                    className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
+                    title="Delete chat"
+                    aria-label="Delete chat"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      <div className="border-t border-border/60 px-3 py-2 text-[10px] text-muted-foreground">
+        History is saved on this device.
+      </div>
+    </div>
+  );
+}
+
 export default function ChatBox() {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [activeId, setActiveId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<Conversation[]>(loadConversations);
+  const [activeId, setActiveId] = useState<string | null>(
+    () => loadConversations()[0]?.id ?? null
+  );
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -103,24 +196,25 @@ export default function ChatBox() {
   const [nearBottom, setNearBottom] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(true);
   const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const hydratedRef = useRef(false);
 
   useEffect(() => {
-    const stored = loadConversations();
-    setConversations(stored);
-    setActiveId(stored[0]?.id ?? null);
-    setHydrated(true);
-  }, []);
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      return;
+    }
 
-  useEffect(() => {
-    if (hydrated) saveConversations(conversations);
-  }, [conversations, hydrated]);
+    saveConversations(conversations);
+  }, [conversations]);
 
   const activeConversation = conversations.find((c) => c.id === activeId) ?? null;
-  const messages = activeConversation?.messages ?? [];
+  const messages = useMemo(
+    () => activeConversation?.messages ?? [],
+    [activeConversation]
+  );
 
   const setActiveMessages = useCallback(
     (updater: (prev: Message[]) => Message[], titleHint?: string) => {
@@ -293,85 +387,6 @@ export default function ChatBox() {
 
   const showWelcome = messages.length === 0;
 
-  const HistoryPanel = ({ mobile = false }: { mobile?: boolean }) => (
-    <div className="flex h-full min-h-0 flex-col bg-muted/30 dark:bg-card/40">
-      <div className="flex h-14 items-center justify-between gap-2 border-b border-border/60 px-3 sm:h-16">
-        <button
-          type="button"
-          onClick={newChat}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-xl border border-border/70 bg-background px-3 text-xs font-medium text-foreground shadow-sm transition-colors hover:bg-muted dark:bg-card"
-        >
-          <Plus className="h-3.5 w-3.5" /> New chat
-        </button>
-        {mobile ? (
-          <button
-            type="button"
-            onClick={() => setMobileHistoryOpen(false)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Close history"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(false)}
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label="Collapse history"
-            title="Collapse history"
-          >
-            <PanelLeftClose className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        {conversations.length === 0 ? (
-          <p className="px-2 py-6 text-center text-xs text-muted-foreground">No chat history yet.</p>
-        ) : (
-          <div className="space-y-1">
-            {conversations.map((c) => {
-              const active = c.id === activeId;
-              return (
-                <div
-                  key={c.id}
-                  className={cn(
-                    "group flex items-center gap-1 rounded-xl border border-transparent px-1 transition-colors",
-                    active
-                      ? "border-border/70 bg-background shadow-sm dark:bg-card/80"
-                      : "hover:bg-background/70 dark:hover:bg-card/50"
-                  )}
-                >
-                  <button
-                    type="button"
-                    onClick={() => openConversation(c.id)}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left"
-                  >
-                    <MessageSquare className={cn("h-3.5 w-3.5 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {c.title || "New chat"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteConversation(c.id)}
-                    className="mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground opacity-0 transition-all hover:bg-destructive/10 hover:text-destructive focus:opacity-100 group-hover:opacity-100"
-                    title="Delete chat"
-                    aria-label="Delete chat"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <div className="border-t border-border/60 px-3 py-2 text-[10px] text-muted-foreground">
-        History is saved on this device.
-      </div>
-    </div>
-  );
-
   return (
     <div className="flex h-full min-h-0 w-full bg-background">
       <aside
@@ -380,7 +395,16 @@ export default function ChatBox() {
           historyOpen ? "w-72 xl:w-80" : "w-0 border-r-0"
         )}
       >
-        {historyOpen && <HistoryPanel />}
+        {historyOpen && (
+          <HistoryPanel
+            conversations={conversations}
+            activeId={activeId}
+            onNewChat={newChat}
+            onClose={() => setHistoryOpen(false)}
+            onOpenConversation={openConversation}
+            onDeleteConversation={deleteConversation}
+          />
+        )}
       </aside>
 
       {mobileHistoryOpen && (
@@ -390,7 +414,15 @@ export default function ChatBox() {
             onClick={() => setMobileHistoryOpen(false)}
           />
           <div className="absolute inset-y-0 left-0 w-[85%] max-w-xs border-r border-border bg-muted/30 shadow-2xl backdrop-blur-xl dark:bg-card/95">
-            <HistoryPanel mobile />
+            <HistoryPanel
+              mobile
+              conversations={conversations}
+              activeId={activeId}
+              onNewChat={newChat}
+              onClose={() => setMobileHistoryOpen(false)}
+              onOpenConversation={openConversation}
+              onDeleteConversation={deleteConversation}
+            />
           </div>
         </div>
       )}

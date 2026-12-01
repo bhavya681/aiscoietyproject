@@ -106,11 +106,16 @@ async function seedAdmin(): Promise<void> {
       phone,
       address,
       role: "admin",
+      platformAdmin: true,
     });
 
     console.log(`Admin created for ${email}.`);
   } else {
     console.log(`Admin already exists for ${email}. Ensuring society access.`);
+    if (!user.platformAdmin) {
+      user.platformAdmin = true;
+      await user.save();
+    }
   }
 
   let society = await Society.findOne({ createdBy: user._id });

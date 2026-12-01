@@ -11,14 +11,18 @@ import {
 } from "lucide-react";
 
 import AppShell from "../components/layout/AppShell";
+import AuditLogPanel from "@/app/components/admin/AuditLogPanel";
+import BillingPanel from "@/app/components/admin/BillingPanel";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
+import { formatINRFromPaise } from "@/app/lib/money";
 import {
   formatCurrency,
   formatDate,
   type MaintenanceRecord,
   type MembershipRole,
+  type ProfileResponse,
 } from "@/app/lib/types";
 
 type AdminMember = {
@@ -44,19 +48,37 @@ type PopulatedMaintenance = Omit<MaintenanceRecord, "userId"> & {
   userId: { _id: string; name: string; email: string } | null;
 };
 
+type AdminSummary = {
+  members: number;
+  maintenance: {
+    total: number;
+    open: number;
+    outstandingPaise: number;
+  };
+  bills: {
+    total: number;
+    billedPaise: number;
+    collectedPaise: number;
+    outstandingPaise: number;
+  };
+  auditLogs: number;
+};
+
 const INPUT_CLASS =
   "h-10 w-full rounded-[10px] border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
 
 async function fetchAdminData() {
-  const [membersData, maintenanceData] = await Promise.all([
+  const [membersData, maintenanceData, summaryData] = await Promise.all([
     apiFetch<{ members: AdminMember[]; inviteCode: string }>("/admin/users"),
     apiFetch<{ maintenance: PopulatedMaintenance[] }>("/admin/maintenance"),
+    apiFetch<AdminSummary>("/admin/summary"),
   ]);
 
   return {
     members: membersData.members,
     inviteCode: membersData.inviteCode,
     maintenance: maintenanceData.maintenance,
+    summary: summaryData,
   };
 }
 
@@ -76,10 +98,15 @@ export default function AdminPage() {
   const [members, setMembers] = useState<AdminMember[]>([]);
   const [inviteCode, setInviteCode] = useState("");
   const [maintenance, setMaintenance] = useState<PopulatedMaintenance[]>([]);
+  const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [access, setAccess] = useState<"loading" | "allowed" | "denied">(
+    "loading"
+  );
+  const [auditRefresh, setAuditRefresh] = useState(0);
 
   const [lookupEmail, setLookupEmail] = useState("");
   const [lookupUser, setLookupUser] = useState<LookupUser | null>(null);
@@ -96,7 +123,36 @@ export default function AdminPage() {
   useEffect(() => {
     let cancelled = false;
 
+    async function checkAccess() {
+      try {
+        const data = await apiFetch<ProfileResponse>("/users/profile");
+        const role = data.profile.activeSociety?.role;
+
+        if (!cancelled) {
+          setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
+        }
+      } catch {
+        if (!cancelled) {
+          setAccess("denied");
+        }
+      }
+    }
+
+    checkAccess();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
     async function load() {
+      if (access !== "allowed") {
+        return;
+      }
+
       try {
         const data = await fetchAdminData();
 
@@ -107,6 +163,7 @@ export default function AdminPage() {
         setMembers(data.members);
         setInviteCode(data.inviteCode);
         setMaintenance(data.maintenance);
+        setSummary(data.summary);
       } catch (caught) {
         if (!cancelled) {
           setError(
@@ -127,7 +184,7 @@ export default function AdminPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [access]);
 
   async function refresh() {
     setRefreshing(true);
@@ -138,6 +195,8 @@ export default function AdminPage() {
       setMembers(data.members);
       setInviteCode(data.inviteCode);
       setMaintenance(data.maintenance);
+      setSummary(data.summary);
+      setAuditRefresh((current) => current + 1);
       setError("");
     } catch (caught) {
       setError(
@@ -288,12 +347,51 @@ export default function AdminPage() {
     }
   }
 
-  const totalOutstanding = maintenance
-    .filter((record) => record.status !== "paid")
-    .reduce((total, record) => total + record.pendingAmount, 0);
-  const openRecords = maintenance.filter(
-    (record) => record.status !== "paid"
-  ).length;
+  const billingStats = summary?.bills;
+  const maintenanceStats = summary?.maintenance;
+
+  if (access === "loading") {
+    return (
+      <AppShell>
+        <PageHeader
+          eyebrow="Society administration"
+          title="Admin panel"
+          description="Checking your society permissions..."
+        />
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div
+              key={index}
+              className="h-12 animate-pulse rounded-lg bg-muted/70"
+            />
+          ))}
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (access === "denied") {
+    return (
+      <AppShell>
+        <PageHeader
+          eyebrow="Society administration"
+          title="Admin panel"
+          description="Only society owners and admins can manage members and billing."
+        />
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
+          <p className="text-sm text-foreground">
+            You do not have access to this panel for the active society.
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-4 inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            Back to dashboard
+          </Link>
+        </div>
+      </AppShell>
+    );
+  }
 
   return (
     <AppShell>
@@ -301,7 +399,7 @@ export default function AdminPage() {
         <PageHeader
           eyebrow="Society administration"
           title="Admin panel"
-          description="Manage the residents of your society, raise maintenance charges, and keep the ledger accurate."
+          description="Manage residents, raise maintenance, generate bills, review audit history, and keep the ledger accurate."
           action={
             <>
               <Link
@@ -333,25 +431,70 @@ export default function AdminPage() {
         <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Stat
             label="Members"
-            value={String(members.length)}
-            detail="In this society"
+            value={loading ? "—" : String(summary?.members ?? members.length)}
+            detail="Active in this society"
           />
           <Stat
-            label="Maintenance records"
-            value={String(maintenance.length)}
-            detail="All billing cycles"
+            label="Legacy maintenance"
+            value={
+              loading
+                ? "—"
+                : String(maintenanceStats?.total ?? maintenance.length)
+            }
+            detail={`${maintenanceStats?.open ?? 0} awaiting payment`}
           />
           <Stat
-            label="Open records"
-            value={String(openRecords)}
-            detail="Awaiting payment"
-            tone={openRecords > 0 ? "warning" : "success"}
+            label="Bills issued"
+            value={loading ? "—" : String(billingStats?.total ?? 0)}
+            detail="Across all periods"
           />
           <Stat
-            label="Total outstanding"
-            value={formatCurrency(totalOutstanding)}
-            detail="Across this society"
-            tone={totalOutstanding > 0 ? "warning" : "success"}
+            label="Amount outstanding"
+            value={
+              loading
+                ? "—"
+                : formatINRFromPaise(
+                    (billingStats?.outstandingPaise ?? 0) +
+                      (maintenanceStats?.outstandingPaise ?? 0)
+                  )
+            }
+            detail="Bills and legacy records"
+            tone={
+              (billingStats?.outstandingPaise ?? 0) +
+                (maintenanceStats?.outstandingPaise ?? 0) >
+              0
+                ? "warning"
+                : "success"
+            }
+          />
+          <Stat
+            label="Total billed"
+            value={
+              loading
+                ? "—"
+                : formatINRFromPaise(billingStats?.billedPaise ?? 0)
+            }
+            detail="All generated bills"
+          />
+          <Stat
+            label="Collected"
+            value={
+              loading
+                ? "—"
+                : formatINRFromPaise(billingStats?.collectedPaise ?? 0)
+            }
+            detail="Against generated bills"
+            tone="success"
+          />
+          <Stat
+            label="Audit events"
+            value={loading ? "—" : String(summary?.auditLogs ?? 0)}
+            detail="Recorded on the server"
+          />
+          <Stat
+            label="Invite code"
+            value={loading ? "—" : inviteCode || "—"}
+            detail="Share with new members"
           />
         </section>
 
@@ -372,6 +515,7 @@ export default function AdminPage() {
                 type="email"
                 value={lookupEmail}
                 onChange={(event) => setLookupEmail(event.target.value)}
+                aria-label="Resident email address"
                 placeholder="resident@example.com"
                 required
                 className={INPUT_CLASS}
@@ -547,16 +691,23 @@ export default function AdminPage() {
               {Array.from({ length: 4 }).map((_, index) => (
                 <div
                   key={index}
-                  className="h-12 animate-pulse rounded-lg bg-muted/70"
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                    <th className="px-5 py-3">Member</th>
+              className="h-12 animate-pulse rounded-lg bg-muted/70"
+            />
+          ))}
+        </div>
+      ) : members.length === 0 ? (
+        <div className="px-5 py-12 text-center">
+          <p className="text-sm font-medium text-foreground">No members yet</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Share the invite code or add an existing account above.
+          </p>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
+                <th className="px-5 py-3">Member</th>
                     <th className="px-5 py-3">Flat</th>
                     <th className="px-5 py-3">Joined</th>
                     <th className="px-5 py-3">Role</th>
@@ -653,10 +804,10 @@ export default function AdminPage() {
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
             <div>
               <h2 className="text-sm font-medium text-foreground">
-                Maintenance records
+                Legacy maintenance records
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                Every charge raised in this society.
+                Charges raised outside the monthly bill ledger.
               </p>
             </div>
             <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
@@ -729,6 +880,10 @@ export default function AdminPage() {
             </div>
           )}
         </section>
+
+        <BillingPanel members={members} onRefresh={refresh} />
+
+        <AuditLogPanel refreshToken={auditRefresh} />
       </div>
     </AppShell>
   );
@@ -745,6 +900,8 @@ function Banner({
 
   return (
     <div
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
       className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
         isError
           ? "border-destructive/20 bg-destructive/[0.06] text-destructive"

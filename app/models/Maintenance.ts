@@ -16,6 +16,12 @@ const MaintenanceSchema = new mongoose.Schema(
       default: null,
     },
 
+    billId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Bill",
+      default: null,
+    },
+
     monthlyAmount: {
       type: Number,
       required: true,
@@ -41,7 +47,7 @@ const MaintenanceSchema = new mongoose.Schema(
     },
     paymentMethod: {
       type: String,
-      enum: ["upi", "bank_transfer", "cash", "other"],
+      enum: ["upi", "bank_transfer", "cash", "cheque", "other"],
     },
   },
   {
@@ -52,6 +58,8 @@ const MaintenanceSchema = new mongoose.Schema(
 // Every user-facing query filters by owner, society and due date.
 MaintenanceSchema.index({ userId: 1, dueDate: -1 });
 MaintenanceSchema.index({ societyId: 1, dueDate: -1 });
+MaintenanceSchema.index({ billId: 1 });
+MaintenanceSchema.index({ societyId: 1, status: 1, dueDate: 1 });
 
 const Maintenance =
   mongoose.models.Maintenance ||

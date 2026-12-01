@@ -7,7 +7,11 @@ import {
   PAYMENT_METHODS,
   recordMaintenancePayment,
 } from "@/app/lib/maintenanceService";
+import { rupeesToPaise } from "@/app/lib/money";
+import { checkRateLimit } from "@/app/lib/rateLimit";
+import { getRequestId } from "@/app/lib/requestContext";
 import { canManageSociety, getSocietyContext } from "@/app/lib/society";
+import { payBillSchema } from "@/app/lib/validation";
 
 export async function POST(
   request: NextRequest,
@@ -20,35 +24,50 @@ export async function POST(
       return apiError("Authentication required.", 401);
     }
 
+    const rate = await checkRateLimit(
+      `payment:${user.userId}`,
+      20,
+      60 * 1000
+    );
+
+    if (!rate.allowed) {
+      return apiError("Too many payment attempts. Please try again later.", 429);
+    }
+
     const { id } = await params;
 
     if (!isValidObjectId(id)) {
       return apiError("Invalid maintenance id.", 400);
     }
 
-    const body = await request.json().catch(() => null);
+    const rawBody = await request.json().catch(() => null);
+    const parsed = payBillSchema.safeParse(rawBody);
 
-    if (!body || typeof body !== "object") {
-      return apiError("Invalid request body.", 400);
-    }
-
-    const { paymentMethod, confirmation } = body as Record<string, unknown>;
-
-    // Application-level confirmation gate. Paying money is a destructive
-    // action, so the request must explicitly acknowledge it. The AI assistant
-    // has to satisfy this same gate before it can reach a payment.
-    if (confirmation !== true) {
+    if (!parsed.success) {
       return apiError(
-        "Payment was not confirmed. Please confirm before paying.",
+        parsed.error.issues[0]?.message ??
+          `Invalid payment method. Allowed values: ${PAYMENT_METHODS.join(", ")}.`,
         400
       );
     }
+
+    const { amount, paymentMethod } = parsed.data;
 
     if (!isPaymentMethod(paymentMethod)) {
       return apiError(
         `Invalid payment method. Allowed values: ${PAYMENT_METHODS.join(", ")}.`,
         400
       );
+    }
+
+    let amountPaise: number | undefined;
+
+    if (amount !== undefined) {
+      try {
+        amountPaise = rupeesToPaise(amount);
+      } catch {
+        return apiError("Invalid payment amount.", 400);
+      }
     }
 
     const societyResult = await getSocietyContext(request);
@@ -67,6 +86,9 @@ export async function POST(
         : "resident",
       paymentMethod,
       societyId: context.societyId,
+      amountPaise,
+      idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
+      requestId: getRequestId(request),
     });
 
     if (!result.ok) {
@@ -76,7 +98,11 @@ export async function POST(
     return apiSuccess(
       {
         amount: result.amount,
+        amountPaise: result.amountPaise,
         transactionId: result.transactionId,
+        billId: result.billId ?? null,
+        allocationId: result.allocationId ?? null,
+        replayed: result.replayed,
       },
       `Payment of ₹${result.amount.toLocaleString("en-IN")} recorded successfully.`,
       200

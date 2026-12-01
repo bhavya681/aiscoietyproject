@@ -82,7 +82,11 @@ export async function POST(request: NextRequest) {
     const societyResult = await getSocietyContext(request);
 
     const actingUser: AuthUser = societyResult.ok
-      ? { ...user, societyId: societyResult.context.societyId }
+      ? {
+          ...user,
+          societyId: societyResult.context.societyId,
+          societyRole: societyResult.context.membershipRole,
+        }
       : user;
 
     /*

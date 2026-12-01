@@ -102,11 +102,16 @@ export default function MaintenancePage() {
     setError("");
     setNotice("");
 
+    const idempotencyKey =
+      globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+
     try {
       const result = await apiFetch<PaymentResponse>(
         `/maintenance/pay/${paymentToConfirm.id}`,
         {
           method: "POST",
+          headers: { "Idempotency-Key": idempotencyKey },
           body: { paymentMethod: method, confirmation: true },
         }
       );

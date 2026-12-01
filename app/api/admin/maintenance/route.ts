@@ -105,6 +105,7 @@ export async function GET(request: NextRequest) {
 
     const maintenance = await Maintenance.find({
       societyId: context.societyId,
+      billId: null,
     })
       .populate("userId", "name email")
       .sort({ dueDate: -1 })
