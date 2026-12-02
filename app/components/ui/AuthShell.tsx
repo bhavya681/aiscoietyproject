@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Building2, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import type { ReactNode } from "react";
+import { Logo } from "@/app/components/ui/Logo";
 
 const FEATURES = [
   "Maintenance dues, invoices and receipts in one place",
@@ -16,9 +17,7 @@ export default function AuthShell({ children }: { children: ReactNode }) {
         <div className="pointer-events-none absolute -right-32 top-1/4 h-96 w-96 rounded-full bg-primary/15 blur-3xl" />
 
         <Link href="/" className="relative flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-[11px] bg-[#79c9a6] text-[#08130f]">
-            <Building2 className="h-4.5 w-4.5" />
-          </span>
+          <Logo size="lg" className="text-[#79c9a6]" variant="dark" />
           <span className="text-base font-semibold tracking-tight">
             Society<span className="text-[#79c9a6]">AI</span>
           </span>
@@ -60,9 +59,7 @@ export default function AuthShell({ children }: { children: ReactNode }) {
             href="/"
             className="mb-10 inline-flex items-center gap-2.5 lg:hidden"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-              <Building2 className="h-4 w-4" />
-            </span>
+            <Logo size="md" />
             <span className="text-sm font-semibold tracking-tight text-foreground">
               Society<span className="text-primary">AI</span>
             </span>

@@ -21,6 +21,7 @@ import {
 import { apiFetch } from "@/app/lib/api";
 import type { Profile, Role, SocietySummary } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
+import { Logo } from "@/app/components/ui/Logo";
 import { cn } from "@/app/lib/utils";
 
 const WORKSPACE_NAVIGATION = [
@@ -90,9 +91,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
             collapsed && "justify-center"
           )}
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-            <Building2 className="h-4 w-4" />
-          </span>
+          <Logo size="md" className="shrink-0" />
           {!collapsed && (
             <span className="min-w-0">
               <span className="block text-sm font-semibold tracking-tight text-foreground">
@@ -481,9 +480,7 @@ export function MobileSidebar({
             onClick={onClose}
             className="flex items-center gap-2.5"
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-primary-foreground">
-              <Building2 className="h-4 w-4" />
-            </span>
+            <Logo size="md" />
             <span>
               <span className="block text-sm font-semibold tracking-tight text-foreground">
                 Society<span className="text-primary">AI</span>

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Menu, Shield } from "lucide-react";
+import { Menu, Shield } from "lucide-react";
 
 import type { Profile, Role } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
+import { Logo } from "@/app/components/ui/Logo";
 import { MobileSidebar } from "./Sidebar";
 import { cn } from "@/app/lib/utils";
 
@@ -53,9 +54,7 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
           </button>
 
           <Link href="/dashboard" className="flex min-w-0 items-center gap-2">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[9px] border border-border/70 bg-card">
-              <Building2 className="h-4 w-4 text-primary" />
-            </span>
+            <Logo size="md" className="shrink-0" />
             <span className="truncate text-sm font-semibold tracking-tight text-foreground">
               {getPageLabel(pathname)}
             </span>

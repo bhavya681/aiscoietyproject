@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { apiFetch } from "@/app/lib/api";
 import type { Profile, ProfileResponse } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
+import { Logo } from "@/app/components/ui/Logo";
 import {
   ArrowUpRight,
-  Building2,
   LogOut,
   Menu,
   X,
@@ -150,15 +150,10 @@ export default function Home() {
           
           {/* Brand Logo & Editorial Wordmark */}
           <Link href="/" className="group flex min-w-0 items-center gap-2.5 sm:gap-3">
-            <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-black/[0.08] bg-white shadow-sm transition-transform duration-300 group-hover:scale-105 dark:border-white/[0.1] dark:bg-card sm:h-10 sm:w-10">
-              <Building2 className="h-5 w-5 text-primary sm:h-6 sm:w-6" />
-            </div>
+            <Logo size="lg" className="transition-transform duration-300 group-hover:scale-105" />
             <div className="flex min-w-0 flex-col">
-              <span className="flex items-center gap-1.5 font-sans text-base font-semibold leading-none tracking-tight-editorial sm:text-lg">
-                Society<span className="text-primary">AI</span>
-                <span className="hidden rounded bg-black/[0.05] px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-normal text-muted-foreground dark:bg-white/[0.08] sm:inline-block">
-                  v2.4
-                </span>
+              <span className="hidden font-mono text-[10px] font-medium uppercase tracking-normal text-muted-foreground sm:inline-block">
+                v2.4
               </span>
               <span className="mt-0.5 hidden font-mono text-[11px] tracking-wide text-muted-foreground sm:block">
                 RESIDENTIAL OS
@@ -1341,9 +1336,7 @@ export default function Home() {
             {/* Brand column */}
             <div className="sm:col-span-2 md:col-span-5">
               <Link href="/" className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-black/[0.08] bg-white dark:border-white/[0.1] dark:bg-card">
-                  <Building2 className="h-5 w-5 text-primary" />
-                </div>
+                <Logo size="md" />
                 <span className="font-semibold text-lg tracking-tight-editorial font-sans">
                   Society<span className="text-primary">AI</span>
                 </span>

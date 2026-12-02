@@ -17,6 +17,12 @@ export const metadata: Metadata = {
   title: "SocietyAI",
   description:
     "Society management with maintenance tracking, payments and an AI assistant.",
+  icons: {
+    icon: "/mainlogo.png",
+    shortcut: "/mainlogo.png",
+    apple: "/mainlogo.png",
+  },
+  manifest: "/site.webmanifest",
 };
 
 export default function RootLayout({
