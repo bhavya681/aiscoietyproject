@@ -1,3 +1,11 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json"
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "crons": [
+    { "path": "/api/cron/monthly-bills", "schedule": "5 0 1 * *" },
+    { "path": "/api/cron/financial-lock", "schedule": "10 0 1 * *" },
+    { "path": "/api/cron/overdue", "schedule": "20 0 * * *" },
+    { "path": "/api/cron/penalty", "schedule": "30 0 * * *" },
+    { "path": "/api/cron/reminders", "schedule": "0 6 * * *" },
+    { "path": "/api/cron/interest", "schedule": "40 0 1 * *" }
+  ]
 }

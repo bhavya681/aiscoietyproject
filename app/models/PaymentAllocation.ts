@@ -34,6 +34,13 @@ const PaymentAllocationSchema = new mongoose.Schema(
       min: 0,
       validate: Number.isSafeInteger,
     },
+    penaltyPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
     totalPaise: {
       type: Number,
       required: true,

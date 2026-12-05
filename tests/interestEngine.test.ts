@@ -52,6 +52,7 @@ function baseBill(overrides: Partial<BillSnapshot> = {}): BillSnapshot {
     waivedInterestPaise: 0,
     dueDate: "2026-01-01",
     issueDate: "2026-01-01",
+    billingPeriod: "2026-01",
     status: "issued",
     paymentStatus: "unpaid",
     ...overrides,
@@ -84,6 +85,7 @@ function baseAllocation(
     societyId: SOCIETY_A,
     principalPaise: 400_000,
     interestPaise: 0,
+    penaltyPaise: 0,
     totalPaise: 400_000,
     allocationDate: "2026-04-01",
     reversedAt: null,
@@ -415,6 +417,7 @@ function createEngine(repository: InterestRepository) {
   return createInterestEngine({
     repository,
     now: () => FIXED_NOW,
+    isPeriodLocked: async () => false,
   });
 }
 

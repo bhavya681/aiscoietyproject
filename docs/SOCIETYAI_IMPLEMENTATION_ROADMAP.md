@@ -409,3 +409,6 @@
 4. **Set up project board** — GitHub Projects / Linear / Jira
 5. **Schedule weekly sync** — Review progress, unblock decisions
 6. **Begin Phase 1 Week 1 tasks** — Security hardening can start immediately
+
+## Correction (2026-12-02)
+- Mobile app EXISTS at E:\aiscoietymibileapp; M1-M10 greenfield tasks are invalid. Replace with enhancement milestones M1-M7 in SOCIETYAI_FINAL_IMPLEMENTATION_PLAN.md.

@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
 import { requireSocietyAdmin } from "@/app/lib/society";
+import { billingPeriodFromDate } from "@/app/lib/billingRules";
+import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
 import Maintenance from "@/app/models/Maintenance";
 import Membership from "@/app/models/Membership";
 
@@ -59,6 +61,12 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedDueDate = new Date(dueDate);
+
+    const billingPeriod = billingPeriodFromDate(normalizedDueDate);
+    const locked = await isPeriodLocked(context.societyId, billingPeriod);
+    if (locked) {
+      return apiError("This financial period is locked. Cannot create maintenance records for locked periods. Contact platform administrator.", 409);
+    }
 
     const existing = await Maintenance.findOne({
       userId,

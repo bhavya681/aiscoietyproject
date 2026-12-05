@@ -6,6 +6,7 @@ import { financialYearForPeriod, isValidBillingPeriod } from "@/app/lib/billingR
 import { writeAuditLog } from "@/app/lib/audit";
 import { runInTransaction } from "@/app/lib/dbTransaction";
 import { paiseToRupees } from "@/app/lib/money";
+import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
 import Membership, {
   type MembershipRole,
   type MembershipStatus,
@@ -142,13 +143,20 @@ export function serializeBill(bill: unknown): Record<string, unknown> {
   const interestPaise = number(row.interestPaise);
   const paidInterestPaise = number(row.paidInterestPaise);
   const waivedInterestPaise = number(row.waivedInterestPaise);
+  const penaltyPaise = number(row.penaltyPaise);
+  const paidPenaltyPaise = number(row.paidPenaltyPaise);
+  const waivedPenaltyPaise = number(row.waivedPenaltyPaise);
   const interestDuePaise = Math.max(
     0,
     interestPaise - paidInterestPaise - waivedInterestPaise
   );
+  const penaltyDuePaise = Math.max(
+    0,
+    penaltyPaise - paidPenaltyPaise - waivedPenaltyPaise
+  );
   const outstandingPaise =
-    number(row.outstandingPrincipalPaise) + interestDuePaise;
-  const totalPayablePaise = principalPaise + interestPaise;
+    number(row.outstandingPrincipalPaise) + interestDuePaise + penaltyDuePaise;
+  const totalPayablePaise = principalPaise + interestPaise + penaltyPaise;
 
   return {
     _id: id,
@@ -169,6 +177,10 @@ export function serializeBill(bill: unknown): Record<string, unknown> {
     paidInterestPaise,
     waivedInterestPaise,
     interestDuePaise,
+    penaltyPaise,
+    paidPenaltyPaise,
+    waivedPenaltyPaise,
+    penaltyDuePaise,
     outstandingPaise,
     totalPayablePaise,
     principal: paiseToRupees(principalPaise),
@@ -194,6 +206,11 @@ export async function generateBills(
 
   if (Number.isNaN(input.dueDate.getTime())) {
     throw new RangeError("Invalid due date.");
+  }
+
+  const locked = await isPeriodLocked(input.societyId, input.billingPeriod);
+  if (locked) {
+    throw new RangeError("This billing period is locked. Contact platform administrator for modifications.");
   }
 
   const membershipFilter: Record<string, unknown> = {
@@ -312,6 +329,9 @@ export async function generateBills(
               interestPaise: 0,
               paidInterestPaise: 0,
               waivedInterestPaise: 0,
+              penaltyPaise: 0,
+              paidPenaltyPaise: 0,
+              waivedPenaltyPaise: 0,
               totalPayablePaise: input.amountPaise,
               outstandingPaise: input.amountPaise,
               status: "issued",

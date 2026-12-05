@@ -29,6 +29,7 @@ export type BillSnapshot = {
   waivedInterestPaise: number;
   dueDate: string;
   issueDate: string;
+  billingPeriod?: string;
   status: string;
   paymentStatus: string;
 };
@@ -46,6 +47,7 @@ export type AllocationSnapshot = {
   societyId: string;
   principalPaise: number;
   interestPaise: number;
+  penaltyPaise: number;
   totalPaise: number;
   allocationDate: string;
   reversedAt: Date | null;
@@ -236,6 +238,7 @@ export type InterestRepository = {
 export type InterestEngineDeps = {
   repository: InterestRepository;
   now: () => Date;
+  isPeriodLocked?: (societyId: string, billingPeriod: string) => Promise<boolean>;
 };
 
 export type EngineResult<T> =
@@ -318,6 +321,7 @@ function isValidDate(value: string): boolean {
 
 export function createInterestEngine(deps: InterestEngineDeps) {
   const { repository, now } = deps;
+  const isPeriodLocked = deps.isPeriodLocked ?? defaultIsPeriodLocked;
 
   type BillLoad = { ok: true; bill: BillSnapshot } | FailureResult;
 
@@ -660,6 +664,13 @@ export function createInterestEngine(deps: InterestEngineDeps) {
         return loaded;
       }
 
+      if (loaded.bill.billingPeriod) {
+        const periodLocked = await isPeriodLocked(input.societyId, loaded.bill.billingPeriod);
+        if (periodLocked) {
+          return fail(409, "This financial period is locked. Contact platform administrator.");
+        }
+      }
+
       if (loaded.bill.status === "paid") {
         return fail(409, "Fully paid bills are not eligible for interest calculation.");
       }
@@ -927,6 +938,13 @@ export function createInterestEngine(deps: InterestEngineDeps) {
         return loaded;
       }
 
+      if (loaded.bill.billingPeriod) {
+        const periodLocked = await isPeriodLocked(input.societyId, loaded.bill.billingPeriod);
+        if (periodLocked) {
+          return fail(409, "This financial period is locked. Contact platform administrator.");
+        }
+      }
+
       const bill = loaded.bill;
       const interestDuePaise = Math.max(
         0,
@@ -1116,11 +1134,19 @@ export function createInterestEngine(deps: InterestEngineDeps) {
         const bill = await tx.findBill(input.societyId, allocation.billId ?? "");
 
         if (bill) {
+          if ((bill as any).billingPeriod) {
+            const periodLocked = await isPeriodLocked(input.societyId, (bill as any).billingPeriod);
+            if (periodLocked) {
+              return fail(409, "This financial period is locked. Contact platform administrator.");
+            }
+          }
           const restored = await tx.restoreBillBalances(input.societyId, bill.id, {
             principalPaise: allocation.principalPaise,
             interestPaise: allocation.interestPaise,
+            penaltyPaise: allocation.penaltyPaise ?? 0,
             expectedPaidPrincipalPaise: bill.paidPrincipalPaise,
             expectedPaidInterestPaise: bill.paidInterestPaise,
+            expectedPaidPenaltyPaise: (bill as any).paidPenaltyPaise ?? 0,
           });
 
           if (!restored) {
@@ -1165,6 +1191,7 @@ export function createInterestEngine(deps: InterestEngineDeps) {
             paymentId: payment.id,
             principalPaise: allocation.principalPaise,
             interestPaise: allocation.interestPaise,
+            penaltyPaise: allocation.penaltyPaise ?? 0,
           },
         };
       });

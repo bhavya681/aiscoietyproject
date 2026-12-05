@@ -835,3 +835,8 @@ GET /api/whatsapp/webhook?hub.mode=subscribe&hub.challenge=CHALLENGE&hub.verify_
 - [Webhooks](https://developers.facebook.com/docs/whatsapp/cloud-api/webhooks)
 - [Rate Limits](https://developers.facebook.com/docs/whatsapp/cloud-api/reference/rate-limits)
 - [Pricing](https://developers.facebook.com/docs/whatsapp/pricing)
+
+## Correction (2026-12-02)
+- Use official Meta per-message pricing (India): marketing/utility/authentication/service differ.
+- Test-number provisioning UNVERIFIED (prior claiming failed). Do not claim configured.
+- Setup checklist: Meta App, Business Portfolio, WABA, test number, production number, Phone Number ID, tokens, webhooks, permissions, template approval, business verification.

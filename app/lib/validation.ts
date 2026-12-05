@@ -42,6 +42,7 @@ export const generateBillsSchema = z.object({
   dueDate: z.string().min(1, "Due date is required."),
   userIds: z.array(objectIdSchema).max(500).optional(),
   preview: z.boolean().default(false),
+  memberIds: z.array(objectIdSchema).max(500).optional(), // alias for UI
 });
 
 export const payBillSchema = z.object({
@@ -116,4 +117,21 @@ export const interestReversalSchema = z.object({
 
 export const interestHistoryQuerySchema = paginationSchema.extend({
   billId: objectIdSchema.optional(),
+});
+
+export const penaltyConfigSchema = z.object({
+  effectiveFrom: interestDateSchema,
+  effectiveTo: interestDateSchema.nullable().optional(),
+  mode: z.enum(["fixed", "percent"]),
+  fixedAmount: moneyInputSchema.optional(),
+  percent: z.union([z.number(), z.string()]).optional(),
+  gracePeriodDays: z.number().int().min(0).max(3650),
+  description: z.string().max(500).optional(),
+  reason: z.string().min(3).max(500),
+});
+
+export const penaltyApplySchema = z.object({
+  billId: objectIdSchema,
+  asOfDate: interestDateSchema,
+  reason: z.string().max(500).optional(),
 });

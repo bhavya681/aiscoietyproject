@@ -116,7 +116,8 @@ export default function BillingPanel({
   );
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
-  const [selectedMemberId, setSelectedMemberId] = useState("");
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [allMembers, setAllMembers] = useState(true);
   const [preview, setPreview] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [previewData, setPreviewData] = useState<GenerateResponse | null>(null);
@@ -192,7 +193,7 @@ export default function BillingPanel({
           billingPeriod,
           amount,
           dueDate,
-          userIds: selectedMemberId ? [selectedMemberId] : undefined,
+          memberIds: allMembers ? undefined : selectedMemberIds,
           preview,
         },
       });
@@ -236,7 +237,7 @@ export default function BillingPanel({
           bills for the same period are skipped.
         </p>
 
-        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-foreground">
               Billing period
@@ -278,24 +279,29 @@ export default function BillingPanel({
             />
           </label>
 
-          <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-foreground">
-              Member
-            </span>
-            <select
-              value={selectedMemberId}
-              onChange={(event) => setSelectedMemberId(event.target.value)}
-              className={INPUT_CLASS}
-            >
-              <option value="">All active members</option>
-              {members.map((member) => (
-                <option key={member._id} value={member._id}>
-                  {member.name}
-                  {member.flat ? ` (${member.flat})` : ""}
-                </option>
+          <div className="block xl:col-span-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="block text-xs font-medium text-foreground">Members</span>
+              <div className="flex gap-2 text-[11px]">
+                <button type="button" className="text-primary underline" onClick={() => { setAllMembers(true); setSelectedMemberIds([]); }}>All</button>
+                <button type="button" className="text-primary underline" onClick={() => { setAllMembers(false); setSelectedMemberIds(members.map(m=>m._id)); }}>Select all</button>
+                <button type="button" className="text-muted-foreground underline" onClick={() => { setAllMembers(false); setSelectedMemberIds([]); }}>Clear</button>
+              </div>
+            </div>
+            <div className="max-h-40 overflow-auto rounded-[10px] border border-input bg-card p-2 text-xs">
+              <label className="mb-2 flex items-center gap-2 font-medium">
+                <input type="checkbox" checked={allMembers} onChange={(e)=>{ setAllMembers(e.target.checked); if(e.target.checked) setSelectedMemberIds([]); }} />
+                All active members ({members.length})
+              </label>
+              {!allMembers && members.map((member) => (
+                <label key={member._id} className="flex items-center gap-2 py-1">
+                  <input type="checkbox" checked={selectedMemberIds.includes(member._id)} onChange={() => setSelectedMemberIds((prev)=> prev.includes(member._id)? prev.filter(x=>x!==member._id):[...prev, member._id])} />
+                  <span>{member.name}{member.flat ? ` (${member.flat})` : ""}</span>
+                </label>
               ))}
-            </select>
-          </label>
+              {!allMembers && members.length === 0 && <p className="text-muted-foreground">No active members.</p>}
+            </div>
+          </div>
 
           <label className="flex h-10 items-center gap-2 self-end rounded-[10px] border border-border bg-card px-3 text-xs text-foreground">
             <input
@@ -314,7 +320,7 @@ export default function BillingPanel({
           </p>
           <button
             type="submit"
-            disabled={generating}
+            disabled={generating || (!allMembers && selectedMemberIds.length === 0)}
             className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {generating

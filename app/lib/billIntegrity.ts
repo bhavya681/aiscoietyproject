@@ -11,6 +11,9 @@ export const BILL_PAISE_FIELDS = [
   "interestPaise",
   "paidInterestPaise",
   "waivedInterestPaise",
+  "penaltyPaise",
+  "paidPenaltyPaise",
+  "waivedPenaltyPaise",
 ] as const;
 
 export type BillPaiseField = (typeof BILL_PAISE_FIELDS)[number];
@@ -18,9 +21,10 @@ export type BillDelta = Partial<Record<BillPaiseField, number>>;
 
 export function totalPayablePaiseFrom(
   principalPaise: number,
-  interestPaise: number
+  interestPaise: number,
+  penaltyPaise = 0
 ): number {
-  return principalPaise + interestPaise;
+  return principalPaise + interestPaise + penaltyPaise;
 }
 
 export function interestDuePaiseFrom(
@@ -31,11 +35,22 @@ export function interestDuePaiseFrom(
   return Math.max(0, interestPaise - paidInterestPaise - waivedInterestPaise);
 }
 
+export function penaltyDuePaiseFrom(
+  penaltyPaise: number,
+  paidPenaltyPaise: number,
+  waivedPenaltyPaise: number
+): number {
+  return Math.max(0, penaltyPaise - paidPenaltyPaise - waivedPenaltyPaise);
+}
+
 export function outstandingPaiseFrom(bill: {
   outstandingPrincipalPaise: number;
   interestPaise: number;
   paidInterestPaise: number;
   waivedInterestPaise: number;
+  penaltyPaise: number;
+  paidPenaltyPaise: number;
+  waivedPenaltyPaise: number;
 }): number {
   return (
     bill.outstandingPrincipalPaise +
@@ -43,6 +58,11 @@ export function outstandingPaiseFrom(bill: {
       bill.interestPaise,
       bill.paidInterestPaise,
       bill.waivedInterestPaise
+    ) +
+    penaltyDuePaiseFrom(
+      bill.penaltyPaise,
+      bill.paidPenaltyPaise,
+      bill.waivedPenaltyPaise
     )
   );
 }
@@ -68,17 +88,36 @@ export function billPipelineUpdate(
     set.outstandingPrincipalPaise ?? "$outstandingPrincipalPaise";
   const principalPaise = set.principalPaise ?? "$principalPaise";
 
-  set.totalPayablePaise = { $add: [principalPaise, interestPaise] };
+  const penaltyPaise = set.penaltyPaise ?? { $ifNull: ["$penaltyPaise", 0] };
+  const paidPenaltyPaise = set.paidPenaltyPaise ?? { $ifNull: ["$paidPenaltyPaise", 0] };
+  const waivedPenaltyPaise = set.waivedPenaltyPaise ?? { $ifNull: ["$waivedPenaltyPaise", 0] };
+
+  set.totalPayablePaise = { $add: [principalPaise, { $add: [interestPaise, penaltyPaise] }] };
   set.outstandingPaise = {
     $add: [
       outstandingPrincipalPaise,
       {
-        $max: [
-          0,
+        $add: [
           {
-            $subtract: [
-              interestPaise,
-              { $add: [paidInterestPaise, waivedInterestPaise] },
+            $max: [
+              0,
+              {
+                $subtract: [
+                  interestPaise,
+                  { $add: [paidInterestPaise, waivedInterestPaise] },
+                ],
+              },
+            ],
+          },
+          {
+            $max: [
+              0,
+              {
+                $subtract: [
+                  penaltyPaise,
+                  { $add: [paidPenaltyPaise, waivedPenaltyPaise] },
+                ],
+              },
             ],
           },
         ],

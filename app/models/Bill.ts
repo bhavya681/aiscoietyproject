@@ -87,6 +87,27 @@ const BillSchema = new mongoose.Schema(
       min: 0,
       validate: Number.isSafeInteger,
     },
+    penaltyPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+    paidPenaltyPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+    waivedPenaltyPaise: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
     totalPayablePaise: {
       type: Number,
       required: true,

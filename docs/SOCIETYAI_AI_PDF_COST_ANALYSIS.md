@@ -401,3 +401,8 @@ app/api/documents/
 | **When do we pay?** | WhatsApp at scale, MongoDB Atlas, custom domain, monitoring |
 
 **Recommendation:** Start with `pdf-lib` deterministic templates immediately. Add AI enhancement layer only for narrative content. Defer WhatsApp PDF delivery until WhatsApp integration is complete.
+
+## Correction (2026-12-02)
+- Model: gemini-flash-latest (override GOOGLE_CHAT_MODEL); embeddings gemini-embedding-001.
+- No guaranteed fixed free daily quota; free tier is rate-limited. Add token budgets + rate limiting.
+- PDF: free-first with pdf-lib (deterministic) or HTML-to-PDF; no paid service required. AI never invents figures.

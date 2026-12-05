@@ -13,6 +13,8 @@ import { billPipelineUpdate, syncBillMirror } from "@/app/lib/billIntegrity";
 import { normalizeLegacyAmountToPaise } from "@/app/lib/legacyMoney";
 import { paiseToRupees } from "@/app/lib/money";
 import { paymentDedupeKey } from "@/app/lib/paymentDedupe";
+import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
+import { billingPeriodFromDate } from "@/app/lib/billingRules";
 import Bill from "@/app/models/Bill";
 import Invoice from "@/app/models/Invoice";
 import Maintenance from "@/app/models/Maintenance";
@@ -128,6 +130,16 @@ export async function recordMaintenancePayment(options: {
         };
       }
 
+      const billingPeriod = billingPeriodFromDate(maintenance.dueDate);
+      const locked = await isPeriodLocked(maintenanceSocietyId, billingPeriod);
+      if (locked) {
+        return {
+          ok: false as const,
+          status: 409 as const,
+          message: "This financial period is locked. Payments cannot be recorded for locked periods. Contact platform administrator.",
+        };
+      }
+
       const bill = maintenance.billId
         ? await Bill.findOne({
             _id: maintenance.billId,
@@ -172,8 +184,16 @@ export async function recordMaintenancePayment(options: {
               bill.waivedInterestPaise
           )
         : 0;
+      const penaltyDuePaise = bill
+        ? Math.max(
+            0,
+            Number((bill as any).penaltyPaise ?? 0) -
+              Number((bill as any).paidPenaltyPaise ?? 0) -
+              Number((bill as any).waivedPenaltyPaise ?? 0)
+          )
+        : 0;
       const outstandingPaise = bill
-        ? bill.outstandingPrincipalPaise + interestDuePaise
+        ? bill.outstandingPrincipalPaise + interestDuePaise + penaltyDuePaise
         : legacyOutstandingPaise;
 
       if (maintenance.status === "paid" || outstandingPaise <= 0) {
@@ -202,16 +222,20 @@ export async function recordMaintenancePayment(options: {
         };
       }
 
+      // Allocation order: principal -> interest -> penalty (never charge interest on penalty)
       const principalPaise = bill
         ? Math.min(requestedPaise, bill.outstandingPrincipalPaise)
         : requestedPaise;
-      const interestPaise = requestedPaise - principalPaise;
+      const afterPrincipal = requestedPaise - principalPaise;
+      const interestPaise = bill ? Math.min(afterPrincipal, interestDuePaise) : 0;
+      const penaltyPaise = bill ? afterPrincipal - interestPaise : 0;
       const transactionId = `TXN${Date.now()}-${randomUUID()
         .slice(0, 8)
         .toUpperCase()}`;
 
       let remainingPrincipalPaise = 0;
       let remainingInterestPaise = 0;
+      let remainingPenaltyPaise = 0;
 
       if (bill) {
         const updatedBill = await Bill.findOneAndUpdate(
@@ -220,14 +244,29 @@ export async function recordMaintenancePayment(options: {
             societyId: bill.societyId,
             outstandingPrincipalPaise: { $gte: principalPaise },
             $expr: {
-              $gte: [
+              $and: [
                 {
-                  $subtract: [
-                    "$interestPaise",
-                    { $add: ["$paidInterestPaise", "$waivedInterestPaise"] },
+                  $gte: [
+                    {
+                      $subtract: [
+                        "$interestPaise",
+                        { $add: ["$paidInterestPaise", "$waivedInterestPaise"] },
+                      ],
+                    },
+                    interestPaise,
                   ],
                 },
-                interestPaise,
+                {
+                  $gte: [
+                    {
+                      $subtract: [
+                        "$penaltyPaise",
+                        { $add: ["$paidPenaltyPaise", "$waivedPenaltyPaise"] },
+                      ],
+                    },
+                    penaltyPaise,
+                  ],
+                },
               ],
             },
           },
@@ -235,6 +274,7 @@ export async function recordMaintenancePayment(options: {
             {
               paidPrincipalPaise: principalPaise,
               paidInterestPaise: interestPaise,
+              paidPenaltyPaise: penaltyPaise,
               outstandingPrincipalPaise: -principalPaise,
             }
           ) as never,
@@ -254,9 +294,15 @@ export async function recordMaintenancePayment(options: {
             updatedBill.paidInterestPaise -
             updatedBill.waivedInterestPaise
         );
+        remainingPenaltyPaise = Math.max(
+          0,
+          Number((updatedBill as any).penaltyPaise ?? 0) -
+            Number((updatedBill as any).paidPenaltyPaise ?? 0) -
+            Number((updatedBill as any).waivedPenaltyPaise ?? 0)
+        );
 
         const settled =
-          remainingPrincipalPaise === 0 && remainingInterestPaise === 0;
+          remainingPrincipalPaise === 0 && remainingInterestPaise === 0 && remainingPenaltyPaise === 0;
 
         await Bill.updateOne(
           { _id: bill._id, societyId: bill.societyId },
@@ -274,7 +320,7 @@ export async function recordMaintenancePayment(options: {
         remainingPrincipalPaise = legacyOutstandingPaise - requestedPaise;
       }
 
-      const remainingPaise = remainingPrincipalPaise + remainingInterestPaise;
+      const remainingPaise = remainingPrincipalPaise + remainingInterestPaise + remainingPenaltyPaise;
       const fullySettled = remainingPaise === 0;
 
       const updatedMaintenance = await Maintenance.findOneAndUpdate(
@@ -334,6 +380,7 @@ export async function recordMaintenancePayment(options: {
               societyId: bill.societyId,
               principalPaise,
               interestPaise,
+              penaltyPaise,
               totalPaise: requestedPaise,
               allocationDate: new Date(),
             },
@@ -376,6 +423,7 @@ export async function recordMaintenancePayment(options: {
               amountPaise: requestedPaise,
               principalPaise,
               interestPaise,
+              penaltyPaise,
               paymentMethod,
               maintenanceId: String(maintenance._id),
               billId: bill ? String(bill._id) : null,

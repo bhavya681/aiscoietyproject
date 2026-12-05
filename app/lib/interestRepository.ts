@@ -5,6 +5,8 @@ import { billPipelineUpdate, syncBillMirror } from "@/app/lib/billIntegrity";
 import { runInTransaction } from "@/app/lib/dbTransaction";
 import { normalizeLegacyAmountToPaise } from "@/app/lib/legacyMoney";
 import { paiseToRupees } from "@/app/lib/money";
+import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
+import { billingPeriodFromDate } from "@/app/lib/billingRules";
 import Bill from "@/app/models/Bill";
 import InterestCalculation from "@/app/models/InterestCalculation";
 import InterestConfig from "@/app/models/InterestConfig";
@@ -58,6 +60,12 @@ function numberValue(value: unknown): number {
   return typeof value === "number" ? value : Number(value ?? 0);
 }
 
+async function checkPeriodLock(societyId: string, billId: string): Promise<boolean> {
+  const bill = await Bill.findOne({ _id: billId, societyId }).select("billingPeriod").lean();
+  if (!bill) return false;
+  return isPeriodLocked(societyId, bill.billingPeriod);
+}
+
 function billSnapshot(row: Record<string, unknown>): BillSnapshot {
   return {
     id: stringId(row._id),
@@ -71,6 +79,7 @@ function billSnapshot(row: Record<string, unknown>): BillSnapshot {
     waivedInterestPaise: numberValue(row.waivedInterestPaise),
     dueDate: isoDate(row.dueDate),
     issueDate: isoDate(row.issueDate),
+    billingPeriod: String(row.billingPeriod ?? ""),
     status: String(row.status ?? ""),
     paymentStatus: String(row.paymentStatus ?? ""),
   };
@@ -99,6 +108,7 @@ function allocationSnapshot(row: Record<string, unknown>): AllocationSnapshot {
     societyId: stringId(row.societyId),
     principalPaise: numberValue(row.principalPaise),
     interestPaise: numberValue(row.interestPaise),
+    penaltyPaise: numberValue(row.penaltyPaise),
     totalPaise: numberValue(row.totalPaise),
     allocationDate: isoDate(row.allocationDate),
     reversedAt: row.reversedAt instanceof Date ? row.reversedAt : null,
@@ -325,6 +335,10 @@ function repoFor(session: ClientSession | null): InterestRepository {
     },
 
     async insertCalculation(calculation: NewCalculation) {
+      const locked = await checkPeriodLock(calculation.societyId, calculation.billId);
+      if (locked) {
+        throw new Error("Cannot calculate interest for locked financial period. Contact platform administrator.");
+      }
       try {
         const rows = (await InterestCalculation.create([calculation as never], {
           session: session ?? undefined,
@@ -356,6 +370,10 @@ function repoFor(session: ClientSession | null): InterestRepository {
       expectedInterestPaise,
       committedFloorPaise
     ) {
+      const locked = await checkPeriodLock(societyId, billId);
+      if (locked) {
+        throw new Error("Cannot modify interest for locked financial period. Contact platform administrator.");
+      }
       const row = (await scoped(
         Bill.findOneAndUpdate(
           {
@@ -401,6 +419,10 @@ function repoFor(session: ClientSession | null): InterestRepository {
     },
 
     async insertWaiver(waiver: NewWaiver) {
+      const locked = await checkPeriodLock(waiver.societyId, waiver.billId);
+      if (locked) {
+        throw new Error("Cannot waive interest for locked financial period. Contact platform administrator.");
+      }
       try {
         const rows = (await InterestWaiver.create([waiver as never], {
           session: session ?? undefined,
@@ -422,6 +444,10 @@ function repoFor(session: ClientSession | null): InterestRepository {
       amountPaise,
       expectedInterestPaise
     ) {
+      const locked = await checkPeriodLock(societyId, billId);
+      if (locked) {
+        throw new Error("Cannot modify waiver for locked financial period. Contact platform administrator.");
+      }
       const row = (await scoped(
         Bill.findOneAndUpdate(
           {
@@ -453,6 +479,15 @@ function repoFor(session: ClientSession | null): InterestRepository {
     },
 
     async markAllocationReversed(societyId, allocationId, mark) {
+      const allocation = await scoped(
+        PaymentAllocation.findOne({ _id: allocationId, societyId }).select("billId").lean()
+      );
+      if (allocation) {
+        const locked = await checkPeriodLock(societyId, allocation.billId);
+        if (locked) {
+          throw new Error("Cannot reverse payment for locked financial period. Contact platform administrator.");
+        }
+      }
       const result = await scoped(
         PaymentAllocation.updateOne(
           {
@@ -469,6 +504,15 @@ function repoFor(session: ClientSession | null): InterestRepository {
     },
 
     async markPaymentReversed(societyId, paymentId, mark) {
+      const payment = await scoped(
+        Payment.findOne({ _id: paymentId, societyId }).select("billId").lean()
+      );
+      if (payment?.billId) {
+        const locked = await checkPeriodLock(societyId, payment.billId);
+        if (locked) {
+          throw new Error("Cannot reverse payment for locked financial period. Contact platform administrator.");
+        }
+      }
       const result = await scoped(
         Payment.updateOne(
           {
@@ -491,10 +535,16 @@ function repoFor(session: ClientSession | null): InterestRepository {
       {
         principalPaise,
         interestPaise,
+        penaltyPaise,
         expectedPaidPrincipalPaise,
         expectedPaidInterestPaise,
+        expectedPaidPenaltyPaise,
       }
     ) {
+      const locked = await checkPeriodLock(societyId, billId);
+      if (locked) {
+        throw new Error("Cannot restore bill balances for locked financial period. Contact platform administrator.");
+      }
       const row = (await scoped(
         Bill.findOneAndUpdate(
           {
@@ -506,6 +556,7 @@ function repoFor(session: ClientSession | null): InterestRepository {
               $and: [
                 { $gte: ["$paidPrincipalPaise", principalPaise] },
                 { $gte: ["$paidInterestPaise", interestPaise] },
+                { $gte: [{ $ifNull: ["$paidPenaltyPaise", 0] }, penaltyPaise] },
               ],
             },
           },
@@ -514,6 +565,7 @@ function repoFor(session: ClientSession | null): InterestRepository {
               paidPrincipalPaise: -principalPaise,
               outstandingPrincipalPaise: principalPaise,
               paidInterestPaise: -interestPaise,
+              paidPenaltyPaise: -penaltyPaise,
             }
           ) as never,
           { new: true, updatePipeline: true }
@@ -531,10 +583,14 @@ function repoFor(session: ClientSession | null): InterestRepository {
           snapshot.paidInterestPaise -
           snapshot.waivedInterestPaise
       );
+      const penaltyDuePaise = Math.max(
+        0,
+        numberValue(row.penaltyPaise) - numberValue(row.paidPenaltyPaise) - numberValue(row.waivedPenaltyPaise)
+      );
       const settled =
-        snapshot.outstandingPrincipalPaise === 0 && interestDuePaise === 0;
+        snapshot.outstandingPrincipalPaise === 0 && interestDuePaise === 0 && penaltyDuePaise === 0;
       const touched =
-        snapshot.paidPrincipalPaise > 0 || snapshot.paidInterestPaise > 0;
+        snapshot.paidPrincipalPaise > 0 || snapshot.paidInterestPaise > 0 || numberValue(row.paidPenaltyPaise) > 0;
 
       await scoped(
         Bill.updateOne(
