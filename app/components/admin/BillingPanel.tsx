@@ -131,6 +131,11 @@ export default function BillingPanel({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const [filterPeriodDraft, setFilterPeriodDraft] = useState("");
+  const [filterStatusDraft, setFilterStatusDraft] = useState("");
+  const [filterPeriod, setFilterPeriod] = useState("");
+  const [filterStatus, setFilterStatus] = useState("");
+
   useEffect(() => {
     let cancelled = false;
 
@@ -139,8 +144,21 @@ export default function BillingPanel({
       setListLoaded(false);
 
       try {
+        const params = new URLSearchParams({
+          page: String(page),
+          limit: String(PAGE_SIZE),
+        });
+
+        if (filterPeriod) {
+          params.set("billingPeriod", filterPeriod);
+        }
+
+        if (filterStatus) {
+          params.set("status", filterStatus);
+        }
+
         const data = await apiFetch<BillingListResponse>(
-          `/billing?page=${page}&limit=${PAGE_SIZE}`
+          `/billing?${params}`
         );
 
         if (cancelled) {
@@ -171,7 +189,7 @@ export default function BillingPanel({
     return () => {
       cancelled = true;
     };
-  }, [page, refreshKey]);
+  }, [page, filterPeriod, filterStatus, refreshKey]);
 
   async function handleGenerate(event: React.FormEvent) {
     event.preventDefault();
@@ -372,6 +390,72 @@ export default function BillingPanel({
               </ul>
             )}
           </div>
+        )}
+      </form>
+
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          setListLoading(true);
+          setFilterPeriod(filterPeriodDraft.trim());
+          setFilterStatus(filterStatusDraft.trim());
+          setPage(1);
+          setRefreshKey((current) => current + 1);
+        }}
+        className="flex flex-wrap items-end gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-card"
+      >
+        <label className="min-w-[180px] flex-1">
+          <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
+            Billing period
+          </span>
+          <input
+            type="month"
+            value={filterPeriodDraft}
+            onChange={(event) => setFilterPeriodDraft(event.target.value)}
+            placeholder="YYYY-MM"
+            className={INPUT_CLASS}
+          />
+        </label>
+        <label className="min-w-[150px] flex-1">
+          <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
+            Status
+          </span>
+          <select
+            value={filterStatusDraft}
+            onChange={(event) => setFilterStatusDraft(event.target.value)}
+            className={INPUT_CLASS}
+          >
+            <option value="">All statuses</option>
+            <option value="issued">Issued</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="partially_paid">Partially paid</option>
+            <option value="paid">Paid</option>
+            <option value="cancelled">Cancelled</option>
+            <option value="overdue">Overdue</option>
+          </select>
+        </label>
+        <button
+          type="submit"
+          className="h-9 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+        >
+          Apply filters
+        </button>
+        {(filterPeriod || filterStatus) && (
+          <button
+            type="button"
+            onClick={() => {
+              setListLoading(true);
+              setFilterPeriod("");
+              setFilterStatus("");
+              setFilterPeriodDraft("");
+              setFilterStatusDraft("");
+              setPage(1);
+              setRefreshKey((current) => current + 1);
+            }}
+            className="h-9 rounded-[10px] px-3 text-xs text-muted-foreground transition-colors hover:bg-muted"
+          >
+            Clear
+          </button>
         )}
       </form>
 

@@ -8,12 +8,15 @@ import { paginationSchema } from "@/app/lib/validation";
 import { formatINRFromPaise } from "@/app/lib/money";
 import { Types } from "mongoose";
 import Bill from "@/app/models/Bill";
+import FinancialPeriod from "@/app/models/FinancialPeriod";
 import InterestCalculation from "@/app/models/InterestCalculation";
 import InterestWaiver from "@/app/models/InterestWaiver";
 import Maintenance from "@/app/models/Maintenance";
 import Membership from "@/app/models/Membership";
+import OverrideRequest from "@/app/models/OverrideRequest";
 import Payment from "@/app/models/Payment";
 import PaymentAllocation from "@/app/models/PaymentAllocation";
+import Society from "@/app/models/Society";
 
 export async function GET(
   request: NextRequest,
@@ -45,73 +48,34 @@ export async function GET(
 
     const societyObjectId = new Types.ObjectId(id);
 
-    const query = Object.fromEntries(request.nextUrl.searchParams.entries());
-    const parsed = paginationSchema.safeParse(query);
-
-    if (!parsed.success) {
-      return apiError("Invalid pagination parameters.", 400);
+    const society = await Society.findById(societyObjectId).select("_id name slug").lean();
+    if (!society) {
+      return apiError("Society not found.", 404);
     }
 
-    const billingPeriod = request.nextUrl.searchParams.get("billingPeriod");
-    const status = request.nextUrl.searchParams.get("status");
-
-    const filter: Record<string, unknown> = { societyId: societyObjectId };
-    if (billingPeriod) filter.billingPeriod = billingPeriod;
-    if (status) filter.status = status;
-
-    const skip = (parsed.data.page - 1) * parsed.data.limit;
-
-    const [bills, total] = await Promise.all([
-      Bill.find(filter)
-        .sort({ dueDate: -1, createdAt: -1 })
-        .skip(skip)
-        .limit(parsed.data.limit)
+    const [periods, overrideRequests] = await Promise.all([
+      FinancialPeriod.find({ societyId: societyObjectId })
+        .sort({ financialYear: -1, month: -1 })
         .lean(),
-      Bill.countDocuments(filter),
+      OverrideRequest.find({ societyId: societyObjectId })
+        .populate("requestedBy", "name email")
+        .populate("reviewedBy", "name email")
+        .populate("financialPeriodId", "financialYear month periodStart periodEnd status")
+        .sort({ createdAt: -1 })
+        .lean(),
     ]);
-
-    const userIds = [...new Set(bills.map((b) => String(b.userId)))];
-    const members = await Membership.find({ userId: { $in: userIds }, societyId: societyObjectId })
-      .select("userId flat")
-      .lean();
-    const flatMap = new Map(members.map((m) => [String(m.userId), m.flat]));
-
-    const serializedBills = bills.map((bill) => {
-      const interestDuePaise = Math.max(
-        0,
-        bill.interestPaise - bill.paidInterestPaise - bill.waivedInterestPaise
-      );
-      return {
-        _id: String(bill._id),
-        billNumber: bill.billNumber,
-        billingPeriod: bill.billingPeriod,
-        financialYear: bill.financialYear,
-        issueDate: bill.issueDate,
-        dueDate: bill.dueDate,
-        flat: flatMap.get(String(bill.userId)) || "—",
-        principal: formatINRFromPaise(bill.principalPaise),
-        interest: formatINRFromPaise(bill.interestPaise),
-        paidPrincipal: formatINRFromPaise(bill.paidPrincipalPaise),
-        paidInterest: formatINRFromPaise(bill.paidInterestPaise),
-        waivedInterest: formatINRFromPaise(bill.waivedInterestPaise),
-        interestDue: formatINRFromPaise(interestDuePaise),
-        outstanding: formatINRFromPaise(bill.outstandingPaise),
-        totalPayable: formatINRFromPaise(bill.totalPayablePaise),
-        status: bill.status,
-        paymentStatus: bill.paymentStatus,
-        source: bill.source,
-        createdAt: bill.createdAt,
-      };
-    });
 
     return apiSuccess(
       {
-        bills: serializedBills,
-        total,
-        page: parsed.data.page,
-        limit: parsed.data.limit,
+        society: {
+          _id: String(society._id),
+          name: society.name,
+          slug: society.slug,
+        },
+        periods,
+        overrideRequests,
       },
-      "Society bills retrieved successfully.",
+      "Society financial data retrieved successfully.",
       200
     );
   } catch (error) {

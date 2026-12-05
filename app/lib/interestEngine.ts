@@ -223,8 +223,10 @@ export type InterestRepository = {
     input: {
       principalPaise: number;
       interestPaise: number;
+      penaltyPaise: number;
       expectedPaidPrincipalPaise: number;
       expectedPaidInterestPaise: number;
+      expectedPaidPenaltyPaise: number;
     }
   ): Promise<BillSnapshot | null>;
   restoreMaintenanceBalance(
@@ -317,6 +319,10 @@ function isValidDate(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+async function defaultIsPeriodLocked(_societyId: string, _billingPeriod: string): Promise<boolean> {
+  return false;
 }
 
 export function createInterestEngine(deps: InterestEngineDeps) {

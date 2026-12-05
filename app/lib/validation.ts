@@ -135,3 +135,15 @@ export const penaltyApplySchema = z.object({
   asOfDate: interestDateSchema,
   reason: z.string().max(500).optional(),
 });
+
+export const penaltyWaiveSchema = z.object({
+  billId: objectIdSchema,
+  amountPaise: z.number().int().positive("Waiver amount must be a positive integer."),
+  reason: z.string().min(3).max(500, "Reason must be between 3 and 500 characters."),
+});
+
+export const penaltyAdjustSchema = z.object({
+  billId: objectIdSchema,
+  newAmountPaise: z.number().int().nonnegative("Adjusted amount must be a non-negative integer."),
+  reason: z.string().min(3).max(500, "Reason must be between 3 and 500 characters."),
+});

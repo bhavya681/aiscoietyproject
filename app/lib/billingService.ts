@@ -63,6 +63,7 @@ export type GenerateBillsResult = {
   created: GeneratedBill[];
   skipped: SkippedMember[];
   totalAmountPaise: number;
+  replayed?: boolean;
 };
 
 function buildBillNumber(slug: string, billingPeriod: string): string {
@@ -285,6 +286,7 @@ export async function generateBills(
         created: [],
         skipped,
         totalAmountPaise: previewEligible.length * input.amountPaise,
+        replayed: false,
       };
     });
   }
@@ -404,6 +406,7 @@ export async function generateBills(
       created,
       skipped,
       totalAmountPaise: created.length * input.amountPaise,
+      replayed: false,
     };
   });
 }
@@ -473,4 +476,18 @@ export async function getBill(options: {
   const bill = await Bill.findOne(filter).lean();
 
   return bill ? serializeBill(bill) : null;
+}
+
+export function billDuePaise(bill: Record<string, unknown>): number {
+  const principal = Number(bill.principalPaise ?? 0);
+  const paidPrincipal = Number(bill.paidPrincipalPaise ?? 0);
+  const interest = Number(bill.interestPaise ?? 0);
+  const paidInterest = Number(bill.paidInterestPaise ?? 0);
+  const waivedInterest = Number(bill.waivedInterestPaise ?? 0);
+  const penalty = Number(bill.penaltyPaise ?? 0);
+  const paidPenalty = Number(bill.paidPenaltyPaise ?? 0);
+  const waivedPenalty = Number(bill.waivedPenaltyPaise ?? 0);
+  const interestDue = Math.max(0, interest - paidInterest - waivedInterest);
+  const penaltyDue = Math.max(0, penalty - paidPenalty - waivedPenalty);
+  return Math.max(0, principal - paidPrincipal) + interestDue + penaltyDue;
 }

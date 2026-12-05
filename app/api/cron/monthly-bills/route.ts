@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { requireCronSecret } from "@/app/lib/cronAuth";
-import dbConnect from "@/app/lib/mongodb";
+import { connectDB as dbConnect } from "@/app/lib/mongodb";
 import Society from "@/app/models/Society";
 import Bill from "@/app/models/Bill";
 import { runCronJob } from "@/app/lib/cronJobs";

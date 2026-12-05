@@ -4,11 +4,13 @@ import CronRun from "@/app/models/CronRun";
 import Society from "@/app/models/Society";
 import Bill from "@/app/models/Bill";
 import { lockExpiredFinancialPeriods } from "@/app/lib/financialPeriodLocking";
-import dbConnect from "@/app/lib/mongodb";
+import { connectDB as dbConnect } from "@/app/lib/mongodb";
 import { applyPenaltyForBill } from "@/app/lib/penaltyEngine";
 import { billDuePaise } from "@/app/lib/billingService";
 import { notifyUserBestEffort } from "@/app/lib/notifications";
 import { writeAuditLog } from "@/app/lib/audit";
+import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
+import { billingPeriodFromDate } from "@/app/lib/billingRules";
 
 const SYSTEM_ACTOR_ID = "000000000000000000000000";
 
@@ -49,16 +51,45 @@ export async function jobFinancialLock() {
 export async function jobOverdue() {
   return runCronJob("overdue-bills", async () => {
     const now = new Date();
-    const res = await Bill.updateMany(
+    const bills = await Bill.find(
       { status: { $in: ["issued", "partially_paid"] }, dueDate: { $lt: now } },
-      { $set: { status: "overdue", paymentStatus: "unpaid" } }
-    );
-    // don't overwrite partially_paid paymentStatus incorrectly; fix
-    await Bill.updateMany(
+      { _id: 1, societyId: 1, billingPeriod: 1, dueDate: 1, status: 1, paidPaise: 1, amountPaise: 1 }
+    ).lean();
+    
+    let matched = 0;
+    let modified = 0;
+    
+    for (const bill of bills as any[]) {
+      const locked = await isPeriodLocked(String(bill.societyId), bill.billingPeriod);
+      if (locked) continue;
+      
+      const res = await Bill.updateOne(
+        { _id: bill._id, status: { $in: ["issued", "partially_paid"] }, dueDate: { $lt: now } },
+        { $set: { status: "overdue", paymentStatus: "unpaid" } }
+      );
+      matched += res.matchedCount ?? 0;
+      modified += res.modifiedCount ?? 0;
+    }
+    
+    // Fix partially_paid paymentStatus for bills that were updated
+    const updatedBills = await Bill.find(
       { status: "overdue", paidPaise: { $gt: 0 }, $expr: { $lt: ["$paidPaise", "$amountPaise"] } },
-      { $set: { paymentStatus: "partially_paid" } }
-    );
-    return { matched: (res as any).matchedCount ?? 0, modified: (res as any).modifiedCount ?? 0 };
+      { _id: 1, societyId: 1, billingPeriod: 1 }
+    ).lean();
+    
+    for (const bill of updatedBills as any[]) {
+      const locked = await isPeriodLocked(String(bill.societyId), bill.billingPeriod);
+      if (locked) continue;
+      
+      const res = await Bill.updateOne(
+        { _id: bill._id },
+        { $set: { paymentStatus: "partially_paid" } }
+      );
+      matched += res.matchedCount ?? 0;
+      modified += res.modifiedCount ?? 0;
+    }
+    
+    return { matched, modified };
   });
 }
 

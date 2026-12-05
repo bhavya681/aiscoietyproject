@@ -13,6 +13,7 @@ import {
 import AppShell from "../components/layout/AppShell";
 import AuditLogPanel from "@/app/components/admin/AuditLogPanel";
 import BillingPanel from "@/app/components/admin/BillingPanel";
+import NotificationPanel from "@/app/components/admin/NotificationPanel";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
@@ -882,6 +883,8 @@ export default function AdminPage() {
         </section>
 
         <BillingPanel members={members} onRefresh={refresh} />
+
+        <NotificationPanel />
 
         <AuditLogPanel refreshToken={auditRefresh} />
       </div>

@@ -24,6 +24,33 @@ export type PenaltyConfigSnapshot = {
   description: string;
 };
 
+export type PenaltyChargeSnapshot = {
+  id: string;
+  societyId: string;
+  billId: string;
+  userId: string;
+  configVersion: number;
+  status: "active" | "superseded" | "waived" | "adjusted";
+  asOfDate: string;
+  chargeDate: string;
+  principalAtCalculationPaise: number;
+  amountPaise: number;
+  originalAmountPaise: number;
+  waivedAmountPaise: number;
+  calculationReference: string;
+  reason: string;
+  actorId: string;
+  requestId: string;
+  waivedAt: Date | null;
+  waivedBy: string | null;
+  waiverReason: string;
+  adjustedAt: Date | null;
+  adjustedBy: string | null;
+  adjustmentReason: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -44,6 +71,35 @@ function toSnapshot(row: any): PenaltyConfigSnapshot {
     percentBasisPoints: Number(row.percentBasisPoints ?? 0),
     gracePeriodDays: Number(row.gracePeriodDays ?? 0),
     description: String(row.description ?? ""),
+  };
+}
+
+function chargeToSnapshot(row: any): PenaltyChargeSnapshot {
+  return {
+    id: String(row._id),
+    societyId: String(row.societyId),
+    billId: String(row.billId),
+    userId: String(row.userId),
+    configVersion: Number(row.configVersion),
+    status: row.status,
+    asOfDate: String(row.asOfDate),
+    chargeDate: String(row.chargeDate),
+    principalAtCalculationPaise: Number(row.principalAtCalculationPaise ?? 0),
+    amountPaise: Number(row.amountPaise ?? 0),
+    originalAmountPaise: Number(row.originalAmountPaise ?? row.amountPaise ?? 0),
+    waivedAmountPaise: Number(row.waivedAmountPaise ?? 0),
+    calculationReference: String(row.calculationReference ?? ""),
+    reason: String(row.reason ?? ""),
+    actorId: String(row.actorId ?? ""),
+    requestId: String(row.requestId ?? ""),
+    waivedAt: row.waivedAt instanceof Date ? row.waivedAt : null,
+    waivedBy: row.waivedBy ? String(row.waivedBy) : null,
+    waiverReason: String(row.waiverReason ?? ""),
+    adjustedAt: row.adjustedAt instanceof Date ? row.adjustedAt : null,
+    adjustedBy: row.adjustedBy ? String(row.adjustedBy) : null,
+    adjustmentReason: String(row.adjustmentReason ?? ""),
+    createdAt: row.createdAt instanceof Date ? row.createdAt : new Date(0),
+    updatedAt: row.updatedAt instanceof Date ? row.updatedAt : new Date(0),
   };
 }
 
@@ -72,6 +128,13 @@ export async function listPenaltyConfigs(societyId: string) {
   return rows.map(toSnapshot);
 }
 
+export async function listPenaltyCharges(societyId: string, billId?: string) {
+  const filter: Record<string, unknown> = { societyId };
+  if (billId) filter.billId = billId;
+  const rows = await PenaltyCharge.find(filter).sort({ createdAt: -1 }).lean();
+  return rows.map(chargeToSnapshot);
+}
+
 export async function createPenaltyConfig(input: {
   societyId: string;
   actorId: string;
@@ -98,7 +161,7 @@ export async function createPenaltyConfig(input: {
     throw new RangeError("Invalid grace period.");
   }
 
-  const configs = await PenaltyConfig.find({ societyId }).sort({ version: 1 }).lean();
+  const configs = await PenaltyConfig.find({ societyId: input.societyId }).sort({ version: 1 }).lean();
   const latest = configs[configs.length - 1] as any | undefined;
   if (latest && dayFromIso(input.effectiveFrom) <= dayFromIso(String(latest.effectiveFrom))) {
     throw new RangeError("New penalty version must take effect after the latest configuration.");
@@ -203,6 +266,8 @@ export async function applyPenaltyForBill(input: {
         chargeDate: chargeOn,
         principalAtCalculationPaise: Number(fresh.outstandingPrincipalPaise ?? 0),
         amountPaise,
+        originalAmountPaise: amountPaise,
+        waivedAmountPaise: 0,
         calculationReference: reference,
         reason: input.reason ?? "Automatic/configured penalty application.",
         actorId: input.actorId,
@@ -227,6 +292,224 @@ export async function applyPenaltyForBill(input: {
         requestId: input.requestId,
       }, session);
       result = { ok: true as const, replayed: false, penaltyPaise: amountPaise, chargeId: String(created[0]._id) };
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}
+
+export async function waivePenaltyForBill(input: {
+  societyId: string;
+  billId: string;
+  actorId: string;
+  actorRole: "owner" | "admin";
+  amountPaise: number;
+  reason: string;
+  requestId?: string;
+}) {
+  if (!["owner", "admin"].includes(input.actorRole)) {
+    throw new RangeError("Society admin access required.");
+  }
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new RangeError("Invalid waiver amount.");
+  }
+  if (input.reason.trim().length < 3) {
+    throw new RangeError("A reason is required for penalty waiver.");
+  }
+
+  const bill = await Bill.findOne({ _id: input.billId, societyId: input.societyId }).lean();
+  if (!bill) throw new RangeError("Bill not found.");
+
+  const billingPeriod = String((bill as any).billingPeriod);
+  const locked = await isPeriodLocked(input.societyId, billingPeriod);
+  if (locked) throw new RangeError("Cannot waive penalty for a locked financial period.");
+
+  const charge = await PenaltyCharge.findOne({ societyId: input.societyId, billId: input.billId, status: "active" }).lean();
+  if (!charge) {
+    return { ok: false as const, message: "No active penalty charge found for this bill." };
+  }
+
+  const currentPenaltyPaise = Number((bill as any).penaltyPaise ?? 0);
+  const currentPaidPenaltyPaise = Number((bill as any).paidPenaltyPaise ?? 0);
+  const currentWaivedPenaltyPaise = Number((bill as any).waivedPenaltyPaise ?? 0);
+  const penaltyDuePaise = Math.max(0, currentPenaltyPaise - currentPaidPenaltyPaise - currentWaivedPenaltyPaise);
+
+  if (input.amountPaise > penaltyDuePaise) {
+    throw new RangeError("Waiver amount exceeds the unpaid penalty on this bill.");
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result: any = null;
+    await session.withTransaction(async () => {
+      const freshCharge = await PenaltyCharge.findOne({ societyId: input.societyId, billId: input.billId, status: "active" }).session(session);
+      if (!freshCharge) {
+        throw new RangeError("Penalty charge not found or already modified.");
+      }
+
+      const freshBill = await Bill.findOne({ _id: input.billId, societyId: input.societyId }).session(session);
+      if (!freshBill) throw new RangeError("Bill not found.");
+
+      const freshPenaltyPaise = Number((freshBill as any).penaltyPaise ?? 0);
+      const freshPaidPenaltyPaise = Number((freshBill as any).paidPenaltyPaise ?? 0);
+      const freshWaivedPenaltyPaise = Number((freshBill as any).waivedPenaltyPaise ?? 0);
+      const freshPenaltyDuePaise = Math.max(0, freshPenaltyPaise - freshPaidPenaltyPaise - freshWaivedPenaltyPaise);
+
+      if (input.amountPaise > freshPenaltyDuePaise) {
+        throw new RangeError("Waiver amount exceeds the unpaid penalty on this bill.");
+      }
+
+      const newWaivedAmountPaise = Number(freshCharge.waivedAmountPaise ?? 0) + input.amountPaise;
+      if (newWaivedAmountPaise > Number(freshCharge.originalAmountPaise ?? freshCharge.amountPaise)) {
+        throw new RangeError("Waiver amount exceeds original penalty amount.");
+      }
+
+      freshCharge.status = "waived";
+      freshCharge.waivedAmountPaise = newWaivedAmountPaise;
+      freshCharge.waivedAt = new Date();
+      freshCharge.waivedBy = input.actorId;
+      freshCharge.waiverReason = input.reason.trim();
+      await freshCharge.save({ session });
+
+      const updatedBill = await Bill.findOneAndUpdate(
+        { _id: input.billId, societyId: input.societyId, waivedPenaltyPaise: freshWaivedPenaltyPaise },
+        billPipelineUpdate({ waivedPenaltyPaise: input.amountPaise }) as never,
+        { new: true, session, updatePipeline: true }
+      );
+      if (!updatedBill) throw new Error("Bill penalty waiver failed - concurrent modification.");
+
+      await syncBillMirror(input.societyId, input.billId, session);
+
+      await writeAuditLog({
+        societyId: input.societyId,
+        actorId: input.actorId,
+        action: "penalty.waived",
+        entityType: "PenaltyCharge",
+        entityId: String(freshCharge._id),
+        before: {
+          penaltyPaise: freshPenaltyPaise,
+          waivedPenaltyPaise: freshWaivedPenaltyPaise,
+          penaltyDuePaise: freshPenaltyDuePaise,
+        },
+        after: {
+          penaltyPaise: freshPenaltyPaise,
+          waivedPenaltyPaise: Number(updatedBill.waivedPenaltyPaise ?? 0),
+          waivedAmount: input.amountPaise,
+        },
+        reason: input.reason.trim(),
+        requestId: input.requestId,
+      }, session);
+
+      result = { ok: true as const, waivedAmountPaise: input.amountPaise, chargeId: String(freshCharge._id) };
+    });
+    return result;
+  } finally {
+    await session.endSession();
+  }
+}
+
+export async function adjustPenaltyForBill(input: {
+  societyId: string;
+  billId: string;
+  actorId: string;
+  actorRole: "owner" | "admin";
+  newAmountPaise: number;
+  reason: string;
+  requestId?: string;
+}) {
+  if (!["owner", "admin"].includes(input.actorRole)) {
+    throw new RangeError("Society admin access required.");
+  }
+  if (!Number.isSafeInteger(input.newAmountPaise) || input.newAmountPaise < 0) {
+    throw new RangeError("Invalid penalty amount.");
+  }
+  if (input.reason.trim().length < 3) {
+    throw new RangeError("A reason is required for penalty adjustment.");
+  }
+
+  const bill = await Bill.findOne({ _id: input.billId, societyId: input.societyId }).lean();
+  if (!bill) throw new RangeError("Bill not found.");
+
+  const billingPeriod = String((bill as any).billingPeriod);
+  const locked = await isPeriodLocked(input.societyId, billingPeriod);
+  if (locked) throw new RangeError("Cannot adjust penalty for a locked financial period.");
+
+  const charge = await PenaltyCharge.findOne({ societyId: input.societyId, billId: input.billId, status: { $in: ["active", "waived", "adjusted"] } }).lean();
+  if (!charge) {
+    return { ok: false as const, message: "No penalty charge found for this bill." };
+  }
+
+  const currentPenaltyPaise = Number((bill as any).penaltyPaise ?? 0);
+  const currentPaidPenaltyPaise = Number((bill as any).paidPenaltyPaise ?? 0);
+  const currentWaivedPenaltyPaise = Number((bill as any).waivedPenaltyPaise ?? 0);
+
+  if (input.newAmountPaise < currentPaidPenaltyPaise) {
+    throw new RangeError("Adjusted penalty amount cannot be less than paid penalty amount.");
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result: any = null;
+    await session.withTransaction(async () => {
+      const freshCharge = await PenaltyCharge.findOne({ societyId: input.societyId, billId: input.billId, status: { $in: ["active", "waived", "adjusted"] } }).session(session);
+      if (!freshCharge) {
+        throw new RangeError("Penalty charge not found or already modified.");
+      }
+
+      const freshBill = await Bill.findOne({ _id: input.billId, societyId: input.societyId }).session(session);
+      if (!freshBill) throw new RangeError("Bill not found.");
+
+      const freshPenaltyPaise = Number((freshBill as any).penaltyPaise ?? 0);
+      const freshPaidPenaltyPaise = Number((freshBill as any).paidPenaltyPaise ?? 0);
+      const freshWaivedPenaltyPaise = Number((freshBill as any).waivedPenaltyPaise ?? 0);
+
+      if (input.newAmountPaise < freshPaidPenaltyPaise) {
+        throw new RangeError("Adjusted penalty amount cannot be less than paid penalty amount.");
+      }
+
+      const delta = input.newAmountPaise - freshPenaltyPaise;
+      const newWaivedAmount = Math.max(0, Number(freshCharge.originalAmountPaise ?? freshCharge.amountPaise) - input.newAmountPaise);
+
+      freshCharge.status = "adjusted";
+      freshCharge.amountPaise = input.newAmountPaise;
+      freshCharge.waivedAmountPaise = newWaivedAmount;
+      freshCharge.adjustedAt = new Date();
+      freshCharge.adjustedBy = input.actorId;
+      freshCharge.adjustmentReason = input.reason.trim();
+      await freshCharge.save({ session });
+
+      const updatedBill = await Bill.findOneAndUpdate(
+        { _id: input.billId, societyId: input.societyId, penaltyPaise: freshPenaltyPaise },
+        billPipelineUpdate({ penaltyPaise: delta }) as never,
+        { new: true, session, updatePipeline: true }
+      );
+      if (!updatedBill) throw new Error("Bill penalty adjustment failed - concurrent modification.");
+
+      await syncBillMirror(input.societyId, input.billId, session);
+
+      await writeAuditLog({
+        societyId: input.societyId,
+        actorId: input.actorId,
+        action: "penalty.adjusted",
+        entityType: "PenaltyCharge",
+        entityId: String(freshCharge._id),
+        before: {
+          penaltyPaise: freshPenaltyPaise,
+          paidPenaltyPaise: freshPaidPenaltyPaise,
+          waivedPenaltyPaise: freshWaivedPenaltyPaise,
+        },
+        after: {
+          penaltyPaise: input.newAmountPaise,
+          paidPenaltyPaise: freshPaidPenaltyPaise,
+          waivedPenaltyPaise: Number(updatedBill.waivedPenaltyPaise ?? 0),
+          delta,
+        },
+        reason: input.reason.trim(),
+        requestId: input.requestId,
+      }, session);
+
+      result = { ok: true as const, newAmountPaise: input.newAmountPaise, chargeId: String(freshCharge._id) };
     });
     return result;
   } finally {
