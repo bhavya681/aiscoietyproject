@@ -20,7 +20,7 @@ const PAGE_LABELS: Array<{ href: string; label: string }> = [
   { href: "/profile", label: "Profile" },
   { href: "/societies", label: "Societies" },
   { href: "/admin", label: "Admin panel" },
-  { href: "/main-admin", label: "Main Admin" },
+  { href: "/main-admin", label: "Website Admin" },
 ];
 
 function getPageLabel(pathname: string) {

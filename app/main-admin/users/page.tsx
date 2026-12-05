@@ -208,7 +208,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         {row.role}
       </span>
     ) },
-    { key: "platformAdmin", header: "Platform Admin", render: (row: UserRow) => (
+    { key: "platformAdmin", header: "Website Admin", render: (row: UserRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.platformAdmin ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"
       }`}>
@@ -274,7 +274,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total Users" value={stats.total} icon={<Users className="h-5 w-5 text-primary" />} />
-        <StatCard label="Platform Admins" value={stats.platformAdmins} detail="Global access" icon={<Shield className="h-5 w-5 text-emerald-500" />} />
+        <StatCard label="Website Admins" value={stats.platformAdmins} detail="Global access" icon={<Shield className="h-5 w-5 text-emerald-500" />} />
         <StatCard label="Admins" value={stats.admins} detail="User.role = admin" icon={<Users className="h-5 w-5 text-blue-500" />} />
         <StatCard label="Residents" value={stats.residents} detail="User.role = resident" icon={<Users className="h-5 w-5 text-muted-foreground" />} />
       </section>
@@ -289,7 +289,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               { value: "admin", label: "Admin" },
               { value: "resident", label: "Resident" },
             ], value: filterRole },
-            { key: "platformAdmin", label: "Platform Admin", options: [
+            { key: "platformAdmin", label: "Website Admin", options: [
               { value: "", label: "All" },
               { value: "true", label: "Yes" },
               { value: "false", label: "No" },

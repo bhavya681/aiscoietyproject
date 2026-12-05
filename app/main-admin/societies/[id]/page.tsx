@@ -234,7 +234,7 @@ async function getPayments(societyId: string) {
 export async function generateMetadata({ params }: SocietyDetailProps): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: `Society ${id} | Platform Admin`,
+    title: `Society ${id} | Website Admin`,
   };
 }
 

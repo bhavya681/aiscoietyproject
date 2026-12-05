@@ -36,11 +36,11 @@ const SUPPORT_NAVIGATION = [
 ] as const;
 
 const ADMIN_NAVIGATION = [
-  { name: "Admin panel", href: "/admin", icon: Shield },
+  { name: "Society Admin", href: "/admin", icon: Shield },
 ] as const;
 
 const MAIN_ADMIN_NAVIGATION = [
-  { name: "Main Admin", href: "/main-admin", icon: Shield },
+  { name: "Website Admin", href: "/main-admin", icon: Shield },
 ] as const;
 
 const SOCIETY_NAVIGATION = [
@@ -153,7 +153,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
         {role === "admin" && (
           <div className="mt-5">
             <NavGroup
-              label="Administration"
+              label="Society Admin"
               items={ADMIN_NAVIGATION}
               pathname={pathname}
               collapsed={collapsed}
@@ -164,7 +164,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
         {isPlatformAdmin && (
           <div className="mt-5">
             <NavGroup
-              label="Platform Admin"
+              label="Website Admin"
               items={MAIN_ADMIN_NAVIGATION}
               pathname={pathname}
               collapsed={collapsed}
@@ -450,10 +450,10 @@ export function MobileSidebar({
     { label: "Your account", items: SUPPORT_NAVIGATION },
     { label: "Society", items: SOCIETY_NAVIGATION },
     ...(role === "admin"
-      ? [{ label: "Administration", items: ADMIN_NAVIGATION }]
+      ? [{ label: "Society Admin", items: ADMIN_NAVIGATION }]
       : []),
     ...(isPlatformAdmin
-      ? [{ label: "Platform Admin", items: MAIN_ADMIN_NAVIGATION }]
+      ? [{ label: "Website Admin", items: MAIN_ADMIN_NAVIGATION }]
       : []),
   ];
 

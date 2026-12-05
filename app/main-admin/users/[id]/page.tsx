@@ -68,7 +68,7 @@ async function getUserDetail(userId: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  return { title: `User ${id} | Platform Admin` };
+  return { title: `User ${id} | Website Admin` };
 }
 
 export default async function UserDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -86,7 +86,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
   return (
     <div className="space-y-6 lg:space-y-8">
       <PageHeader
-        eyebrow={user.platformAdmin ? "Platform Administrator" : "Platform User"}
+        eyebrow={user.platformAdmin ? "Website Administrator" : "Platform User"}
         title={user.name}
         description={user.email}
         action={
@@ -94,12 +94,12 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
             {user.platformAdmin ? (
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-medium text-emerald-800">
                 <Shield className="h-3 w-3" />
-                Platform Admin
+                Website Admin
               </span>
             ) : (
               <button className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90">
                 <Shield className="h-3.5 w-3.5" />
-                Grant Platform Admin
+                Grant Website Admin
               </button>
             )}
           </div>
@@ -144,7 +144,7 @@ export default async function UserDetailPage({ params }: { params: Promise<{ id:
                 <p className="mt-1 font-medium text-foreground capitalize">{user.role}</p>
               </div>
               <div>
-                <p className="text-xs font-medium text-muted-foreground">Platform Admin</p>
+                <p className="text-xs font-medium text-muted-foreground">Website Admin</p>
                 <p className="mt-1 font-medium text-foreground">{user.platformAdmin ? "Yes" : "No"}</p>
               </div>
               <div>

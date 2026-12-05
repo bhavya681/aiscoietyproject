@@ -135,7 +135,7 @@ export default async function MainAdminDashboardPage() {
     <div className="space-y-6 lg:space-y-8">
       <PageHeader
         eyebrow="Platform overview"
-        title="Main Admin Dashboard"
+        title="Website Admin Dashboard"
         description="Global view across all societies, payments, and financial operations."
       />
 

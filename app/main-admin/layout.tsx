@@ -23,6 +23,8 @@ import {
   FileText,
   Search,
   RefreshCw,
+  User,
+  Briefcase,
 } from "lucide-react";
 
 import { apiFetch } from "@/app/lib/api";
@@ -51,6 +53,11 @@ export default function MainAdminLayout({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"admin" | "normal">("admin");
+
+  const toggleViewMode = () => {
+    setViewMode((prev) => (prev === "admin" ? "normal" : "admin"));
+  };
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -75,7 +82,7 @@ export default function MainAdminLayout({
           <Link href="/main-admin" className="flex items-center gap-2">
             <Building className="h-7 w-7 text-primary" />
             <span className={cn("font-semibold text-lg transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-              Platform Admin
+              Website Admin
             </span>
           </Link>
           <button
@@ -118,20 +125,51 @@ export default function MainAdminLayout({
         </nav>
 
         {/* Footer */}
-        <div className="border-t border-border p-4">
+        <div className="border-t border-border p-4 space-y-2">
           <Link
             href="/dashboard"
             className={cn(
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
               collapsed && "justify-center px-2"
             )}
-            title={collapsed ? "Back to Dashboard" : undefined}
+            title={collapsed ? "Normal View" : undefined}
+            onClick={() => setMobileOpen(false)}
           >
             <LayoutDashboard className="h-4 w-4 shrink-0" />
             <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-              Resident Dashboard
+              Normal View
             </span>
           </Link>
+          
+          <div className="pt-2 border-t border-border/50">
+            <button
+              onClick={toggleViewMode}
+              className={cn(
+                "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
+                collapsed && "justify-center px-2",
+                viewMode === "admin"
+                  ? "bg-primary/10 text-primary border-l-2 border-primary"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              )}
+              title={collapsed ? (viewMode === "admin" ? "Switch to Normal" : "Switch to Admin") : undefined}
+            >
+              {viewMode === "admin" ? (
+                <>
+                  <User className="h-4 w-4 shrink-0" />
+                  <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
+                    Admin Mode
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Briefcase className="h-4 w-4 shrink-0" />
+                  <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
+                    Normal Mode
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </aside>
 
@@ -156,15 +194,31 @@ export default function MainAdminLayout({
             <div className="flex h-16 items-center justify-between gap-4 px-6">
               <h1 className="text-xl font-semibold text-foreground">
                 {NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + "/"))?.label ||
-                  "Platform Admin"}
+                  "Website Admin"}
               </h1>
               <div className="flex items-center gap-3">
+                <button
+                  onClick={toggleViewMode}
+                  className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                >
+                  {viewMode === "admin" ? (
+                    <>
+                      <User className="h-3.5 w-3.5" />
+                      Admin Mode
+                    </>
+                  ) : (
+                    <>
+                      <Briefcase className="h-3.5 w-3.5" />
+                      Normal Mode
+                    </>
+                  )}
+                </button>
                 <Link
                   href="/dashboard"
                   className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
                 >
                   <LayoutDashboard className="h-3.5 w-3.5" />
-                  Resident View
+                  Normal View
                 </Link>
               </div>
             </div>

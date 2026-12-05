@@ -356,7 +356,7 @@ export default function AdminPage() {
       <AppShell>
         <PageHeader
           eyebrow="Society administration"
-          title="Admin panel"
+          title="Society Admin"
           description="Checking your society permissions..."
         />
         <div className="space-y-2">
@@ -376,7 +376,7 @@ export default function AdminPage() {
       <AppShell>
         <PageHeader
           eyebrow="Society administration"
-          title="Admin panel"
+          title="Society Admin"
           description="Only society owners and admins can manage members and billing."
         />
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
@@ -399,7 +399,7 @@ export default function AdminPage() {
       <div className="w-full space-y-6 lg:space-y-8">
         <PageHeader
           eyebrow="Society administration"
-          title="Admin panel"
+          title="Society Admin"
           description="Manage residents, raise maintenance, generate bills, review audit history, and keep the ledger accurate."
           action={
             <>
