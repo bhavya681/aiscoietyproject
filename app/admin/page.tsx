@@ -1,101 +1,114 @@
 "use client";
 
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowRight,
+  Bell,
   CheckCircle2,
+  FileText,
+  LayoutGrid,
   RefreshCw,
   Trash2,
+  TrendingUp,
   UserPlus,
+  Users,
 } from "lucide-react";
-
-import AppShell from "../components/layout/AppShell";
+import AppShell from "@/app/components/layout/AppShell";
 import AuditLogPanel from "@/app/components/admin/AuditLogPanel";
 import BillingPanel from "@/app/components/admin/BillingPanel";
+import FinancialDashboard from "@/app/components/admin/FinancialDashboard";
 import NotificationPanel from "@/app/components/admin/NotificationPanel";
-import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
+import { formatDate } from "@/app/lib/types";
 import { formatINRFromPaise } from "@/app/lib/money";
-import {
-  formatCurrency,
-  formatDate,
-  type MaintenanceRecord,
-  type MembershipRole,
-  type ProfileResponse,
-} from "@/app/lib/types";
 
-type AdminMember = {
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(value || 0);
+}
+
+function statusVariant(status: "pending" | "paid" | "overdue") {
+  if (status === "paid") return "success" as const;
+  if (status === "overdue") return "danger" as const;
+  return "warning" as const;
+}
+
+interface AdminMember {
   _id: string;
   name: string;
   email: string;
   phone: string;
-  address: string;
   flat: string;
-  role: MembershipRole;
-  joinedAt?: string;
-};
-
-type LookupUser = {
+  role: "owner" | "admin" | "resident";
+  joinedAt: string;
+}
+interface LookupUser {
   _id: string;
   name: string;
   email: string;
   phone: string;
   alreadyMember: boolean;
-};
-
-type PopulatedMaintenance = Omit<MaintenanceRecord, "userId"> & {
+}
+interface PopulatedMaintenance {
+  _id: string;
+  amount: number;
+  pendingAmount: number;
+  dueDate: string;
+  status: "pending" | "paid" | "overdue";
   userId: { _id: string; name: string; email: string } | null;
-};
-
-type AdminSummary = {
+}
+interface MaintenanceResponse {
+  maintenance: PopulatedMaintenance[];
+}
+interface ProfileResponse {
+  profile: { activeSociety: { role: "owner" | "admin" | "resident" } | null };
+}
+interface MembersResponse {
+  members: AdminMember[];
+  inviteCode?: string;
+}
+interface AdminSummary {
   members: number;
-  maintenance: {
-    total: number;
-    open: number;
-    outstandingPaise: number;
-  };
-  bills: {
-    total: number;
-    billedPaise: number;
-    collectedPaise: number;
-    outstandingPaise: number;
-  };
-  auditLogs: number;
-};
+  bills: { total: number; open: number; overdue: number; billedPaise: number; collectedPaise: number; outstandingPaise: number };
+  maintenance: { total: number; open: number; overdue: number; billedPaise: number; collectedPaise: number; outstandingPaise: number };
+}
+interface AdminSummaryResponse {
+  summary: AdminSummary;
+}
+type MembershipRole = "admin" | "resident";
+type TabKey = "overview" | "members" | "maintenance" | "bills" | "reports" | "logs";
+
+const TABS: { key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+  { key: "overview", label: "Overview", icon: LayoutGrid },
+  { key: "members", label: "Members", icon: Users },
+  { key: "maintenance", label: "Maintenance", icon: FileText },
+  { key: "bills", label: "Bills", icon: TrendingUp },
+  { key: "reports", label: "Reports & Charts", icon: TrendingUp },
+  { key: "logs", label: "Audit & Notifications", icon: Bell },
+];
 
 const INPUT_CLASS =
-  "h-10 w-full rounded-[10px] border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
+  "h-10 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/15";
 
 async function fetchAdminData() {
   const [membersData, maintenanceData, summaryData] = await Promise.all([
-    apiFetch<{ members: AdminMember[]; inviteCode: string }>("/admin/users"),
-    apiFetch<{ maintenance: PopulatedMaintenance[] }>("/admin/maintenance"),
-    apiFetch<AdminSummary>("/admin/summary"),
+    apiFetch<MembersResponse>("/societies/members"),
+    apiFetch<MaintenanceResponse>("/maintenance?all=true"),
+    apiFetch<AdminSummaryResponse>("/admin/summary"),
   ]);
 
   return {
     members: membersData.members,
-    inviteCode: membersData.inviteCode,
+    inviteCode: membersData.inviteCode ?? "",
     maintenance: maintenanceData.maintenance,
-    summary: summaryData,
+    summary: summaryData.summary,
   };
 }
 
-function statusVariant(status: MaintenanceRecord["status"]) {
-  if (status === "paid") {
-    return "success" as const;
-  }
-
-  if (status === "overdue") {
-    return "danger" as const;
-  }
-
-  return "warning" as const;
-}
-
 export default function AdminPage() {
+  const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [members, setMembers] = useState<AdminMember[]>([]);
   const [inviteCode, setInviteCode] = useState("");
   const [maintenance, setMaintenance] = useState<PopulatedMaintenance[]>([]);
@@ -104,9 +117,7 @@ export default function AdminPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [access, setAccess] = useState<"loading" | "allowed" | "denied">(
-    "loading"
-  );
+  const [access, setAccess] = useState<"loading" | "allowed" | "denied">("loading");
   const [auditRefresh, setAuditRefresh] = useState(0);
 
   const [lookupEmail, setLookupEmail] = useState("");
@@ -116,31 +127,23 @@ export default function AdminPage() {
   const [newMemberFlat, setNewMemberFlat] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const [residentId, setResidentId] = useState("");
-  const [amount, setAmount] = useState("4000");
+  const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [creating, setCreating] = useState(false);
+  const [allMaintenanceMembers, setAllMaintenanceMembers] = useState(true);
+  const [selectedMaintenanceMemberIds, setSelectedMaintenanceMemberIds] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
-
-    async function checkAccess() {
+    (async () => {
       try {
         const data = await apiFetch<ProfileResponse>("/users/profile");
         const role = data.profile.activeSociety?.role;
-
-        if (!cancelled) {
-          setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
-        }
+        if (!cancelled) setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
       } catch {
-        if (!cancelled) {
-          setAccess("denied");
-        }
+        if (!cancelled) setAccess("denied");
       }
-    }
-
-    checkAccess();
-
+    })();
     return () => {
       cancelled = true;
     };
@@ -148,40 +151,21 @@ export default function AdminPage() {
 
   useEffect(() => {
     let cancelled = false;
-
-    async function load() {
-      if (access !== "allowed") {
-        return;
-      }
-
+    (async () => {
+      if (access !== "allowed") return;
       try {
         const data = await fetchAdminData();
-
-        if (cancelled) {
-          return;
-        }
-
+        if (cancelled) return;
         setMembers(data.members);
         setInviteCode(data.inviteCode);
         setMaintenance(data.maintenance);
         setSummary(data.summary);
       } catch (caught) {
-        if (!cancelled) {
-          setError(
-            caught instanceof Error
-              ? caught.message
-              : "Could not load admin data."
-          );
-        }
+        if (!cancelled) setError(caught instanceof Error ? caught.message : "Could not load admin data.");
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
-    }
-
-    load();
-
+    })();
     return () => {
       cancelled = true;
     };
@@ -189,20 +173,16 @@ export default function AdminPage() {
 
   async function refresh() {
     setRefreshing(true);
-
     try {
       const data = await fetchAdminData();
-
       setMembers(data.members);
       setInviteCode(data.inviteCode);
       setMaintenance(data.maintenance);
       setSummary(data.summary);
-      setAuditRefresh((current) => current + 1);
+      setAuditRefresh((c) => c + 1);
       setError("");
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not refresh data."
-      );
+      setError(caught instanceof Error ? caught.message : "Could not refresh data.");
     } finally {
       setRefreshing(false);
     }
@@ -210,141 +190,95 @@ export default function AdminPage() {
 
   async function handleLookup(event: React.FormEvent) {
     event.preventDefault();
-
     setLooking(true);
     setError("");
     setNotice("");
     setLookupUser(null);
-
     try {
       const data = await apiFetch<{ user: LookupUser | null }>(
-        `/societies/members/lookup?email=${encodeURIComponent(
-          lookupEmail.trim()
-        )}`
+        `/societies/members/lookup?email=${encodeURIComponent(lookupEmail.trim())}`
       );
-
       setLookupUser(data.user);
-
-      if (!data.user) {
-        setError(
-          "No account exists with that email. Ask them to create an account first."
-        );
-      }
+      if (!data.user) setError("No account exists with that email. Ask them to create an account first.");
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not look up the account."
-      );
+      setError(caught instanceof Error ? caught.message : "Could not look up the account.");
     } finally {
       setLooking(false);
     }
   }
 
   async function handleAddMember() {
-    if (!lookupUser || lookupUser.alreadyMember) {
-      return;
-    }
-
+    if (!lookupUser || lookupUser.alreadyMember) return;
     setAdding(true);
     setError("");
     setNotice("");
-
     try {
       await apiFetch("/societies/members", {
         method: "POST",
-        body: {
-          email: lookupUser.email,
-          role: newMemberRole,
-          flat: newMemberFlat,
-        },
+        body: { email: lookupUser.email, role: newMemberRole, flat: newMemberFlat },
       });
-
       setNotice(`${lookupUser.name} was added to the society.`);
       setLookupUser(null);
       setLookupEmail("");
       setNewMemberFlat("");
       setNewMemberRole("resident");
-
       await refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not add the member."
-      );
+      setError(caught instanceof Error ? caught.message : "Could not add the member.");
     } finally {
       setAdding(false);
-    }
-  }
-
-  async function handleCreateMaintenance(event: React.FormEvent) {
-    event.preventDefault();
-
-    setCreating(true);
-    setError("");
-    setNotice("");
-
-    try {
-      await apiFetch("/admin/maintenance", {
-        method: "POST",
-        body: {
-          userId: residentId,
-          amount: Number(amount),
-          dueDate,
-        },
-      });
-
-      setNotice("Maintenance record created.");
-      setResidentId("");
-      setDueDate("");
-
-      await refresh();
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not create the maintenance record."
-      );
-    } finally {
-      setCreating(false);
     }
   }
 
   async function handleRoleChange(userId: string, role: MembershipRole) {
     setError("");
     setNotice("");
-
     try {
-      await apiFetch(`/societies/members/${userId}`, {
-        method: "PATCH",
-        body: { role },
-      });
-
-      setNotice("Member role updated.");
+      await apiFetch(`/societies/members/${userId}`, { method: "PATCH", body: { role } });
+      setNotice("Role updated.");
       await refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not update the role."
-      );
+      setError(caught instanceof Error ? caught.message : "Could not update role.");
     }
   }
 
   async function handleRemoveMember(userId: string, name: string) {
-    if (
-      !window.confirm(`Remove ${name} from this society? Their history is kept.`)
-    ) {
-      return;
-    }
-
+    if (!window.confirm(`Remove ${name} from this society? Their history is kept.`)) return;
     setError("");
     setNotice("");
-
     try {
       await apiFetch(`/societies/members/${userId}`, { method: "DELETE" });
-
-      setNotice("Member removed.");
+      setNotice(`${name} was removed from the society.`);
       await refresh();
     } catch (caught) {
-      setError(
-        caught instanceof Error ? caught.message : "Could not remove the member."
-      );
+      setError(caught instanceof Error ? caught.message : "Could not remove member.");
+    }
+  }
+
+  async function handleCreateMaintenance(event: React.FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    setError("");
+    setNotice("");
+    const memberIds = allMaintenanceMembers ? members.map((m) => m._id) : selectedMaintenanceMemberIds;
+    if (memberIds.length === 0) {
+      setError("Select at least one member.");
+      setCreating(false);
+      return;
+    }
+    try {
+      await apiFetch("/admin/maintenance", {
+        method: "POST",
+        body: { memberIds, amount: Number(amount), dueDate },
+      });
+      setNotice(`Maintenance record created for ${memberIds.length} member${memberIds.length === 1 ? "" : "s"}.`);
+      setAmount("");
+      setDueDate("");
+      await refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not create the maintenance record.");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -354,17 +288,10 @@ export default function AdminPage() {
   if (access === "loading") {
     return (
       <AppShell>
-        <PageHeader
-          eyebrow="Society administration"
-          title="Society Admin"
-          description="Checking your society permissions..."
-        />
-        <div className="space-y-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div
-              key={index}
-              className="h-12 animate-pulse rounded-lg bg-muted/70"
-            />
+        <PageHeader eyebrow="Society administration" title="Society Admin" description="Checking your society permissions..." />
+        <div className="space-y-2 p-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />
           ))}
         </div>
       </AppShell>
@@ -374,19 +301,10 @@ export default function AdminPage() {
   if (access === "denied") {
     return (
       <AppShell>
-        <PageHeader
-          eyebrow="Society administration"
-          title="Society Admin"
-          description="Only society owners and admins can manage members and billing."
-        />
+        <PageHeader eyebrow="Society administration" title="Society Admin" description="Only society owners and admins can manage members and billing." />
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
-          <p className="text-sm text-foreground">
-            You do not have access to this panel for the active society.
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-4 inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
+          <p className="text-sm text-foreground">You do not have access to this panel for the active society.</p>
+          <Link href="/dashboard" className="mt-4 inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground">
             Back to dashboard
           </Link>
         </div>
@@ -396,31 +314,19 @@ export default function AdminPage() {
 
   return (
     <AppShell>
-      <div className="w-full space-y-6 lg:space-y-8">
+      <div className="w-full space-y-5 lg:space-y-6">
         <PageHeader
           eyebrow="Society administration"
           title="Society Admin"
-          description="Manage residents, raise maintenance, generate bills, review audit history, and keep the ledger accurate."
+          description="Manage members, bills, collections, and audit logs for your active society."
           action={
             <>
-              <Link
-                href="/societies"
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              >
+              <Link href="/societies" className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-muted">
                 Switch society
               </Link>
-              <button
-                type="button"
-                onClick={refresh}
-                disabled={refreshing}
-                className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 text-muted-foreground ${
-                    refreshing ? "animate-spin" : ""
-                  }`}
-                />
-                {refreshing ? "Refreshing..." : "Refresh data"}
+              <button type="button" onClick={refresh} disabled={refreshing} className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
+                {refreshing ? "Refreshing..." : "Refresh"}
               </button>
             </>
           }
@@ -429,525 +335,223 @@ export default function AdminPage() {
         {error && <Banner tone="error" message={error} />}
         {notice && <Banner tone="success" message={notice} />}
 
-        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          <Stat
-            label="Members"
-            value={loading ? "—" : String(summary?.members ?? members.length)}
-            detail="Active in this society"
-          />
-          <Stat
-            label="Legacy maintenance"
-            value={
-              loading
-                ? "—"
-                : String(maintenanceStats?.total ?? maintenance.length)
-            }
-            detail={`${maintenanceStats?.open ?? 0} awaiting payment`}
-          />
-          <Stat
-            label="Bills issued"
-            value={loading ? "—" : String(billingStats?.total ?? 0)}
-            detail="Across all periods"
-          />
-          <Stat
-            label="Amount outstanding"
-            value={
-              loading
-                ? "—"
-                : formatINRFromPaise(
-                    (billingStats?.outstandingPaise ?? 0) +
-                      (maintenanceStats?.outstandingPaise ?? 0)
-                  )
-            }
-            detail="Bills and legacy records"
-            tone={
-              (billingStats?.outstandingPaise ?? 0) +
-                (maintenanceStats?.outstandingPaise ?? 0) >
-              0
-                ? "warning"
-                : "success"
-            }
-          />
-          <Stat
-            label="Total billed"
-            value={
-              loading
-                ? "—"
-                : formatINRFromPaise(billingStats?.billedPaise ?? 0)
-            }
-            detail="All generated bills"
-          />
-          <Stat
-            label="Collected"
-            value={
-              loading
-                ? "—"
-                : formatINRFromPaise(billingStats?.collectedPaise ?? 0)
-            }
-            detail="Against generated bills"
-            tone="success"
-          />
-          <Stat
-            label="Audit events"
-            value={loading ? "—" : String(summary?.auditLogs ?? 0)}
-            detail="Recorded on the server"
-          />
-          <Stat
-            label="Invite code"
-            value={loading ? "—" : inviteCode || "—"}
-            detail="Share with new members"
-          />
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          <div className="inline-flex min-w-full gap-1.5 rounded-2xl border border-border/80 bg-card p-1.5 shadow-card sm:min-w-0">
+            {TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex items-center gap-2 whitespace-nowrap rounded-[10px] px-3.5 py-2 text-xs font-medium transition-colors ${activeTab === tab.key ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-muted hover:text-foreground"}`}
+              >
+                <tab.icon className="h-3.5 w-3.5" />
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <StatCard label="Members" value={loading ? "—" : String(summary?.members ?? members.length)} detail="Active in this society" icon={<Users className="h-4 w-4" />} />
+          <StatCard label="Bills issued" value={loading ? "—" : String(billingStats?.total ?? 0)} detail="Across all periods" icon={<FileText className="h-4 w-4" />} />
+          <StatCard label="Outstanding" value={loading ? "—" : formatINRFromPaise((billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0))} detail="Bills + legacy records" icon={<AlertCircle className="h-4 w-4" />} tone={(billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0) > 0 ? "warning" : "success"} />
+          <StatCard label="Collected" value={loading ? "—" : formatINRFromPaise(billingStats?.collectedPaise ?? 0)} detail="Against generated bills" icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
         </section>
 
-        <div className="grid gap-5 xl:grid-cols-12">
-          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6 xl:col-span-5">
-            <div className="flex items-center gap-2">
-              <UserPlus className="h-4 w-4 text-primary" />
-              <h2 className="text-sm font-medium text-foreground">
-                Add a member
-              </h2>
+        {activeTab === "overview" && (
+          <div className="grid gap-5 xl:grid-cols-12">
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6 xl:col-span-5">
+              <div className="flex items-center gap-2"><UserPlus className="h-4 w-4 text-primary" /><h2 className="text-sm font-medium text-foreground">Add a member</h2></div>
+              <p className="mt-1 text-xs text-muted-foreground">Look up an existing account by email and add them to this society.</p>
+              <form onSubmit={handleLookup} className="mt-4 flex gap-2">
+                <input type="email" value={lookupEmail} onChange={(e) => setLookupEmail(e.target.value)} aria-label="Resident email address" placeholder="resident@example.com" required className={INPUT_CLASS} />
+                <button type="submit" disabled={looking} className="inline-flex h-10 shrink-0 items-center justify-center rounded-[10px] border border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted disabled:opacity-50">{looking ? "Searching..." : "Find"}</button>
+              </form>
+              {lookupUser && !lookupUser.alreadyMember && (
+                <div className="mt-4 rounded-xl border border-border/70 bg-muted/30 p-3.5">
+                  <p className="text-xs font-medium text-foreground">{lookupUser.name}</p>
+                  <p className="text-[11px] text-muted-foreground">{lookupUser.email}{lookupUser.phone ? ` · ${lookupUser.phone}` : ""}</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <label className="block"><span className="mb-1 block text-[11px] font-medium text-muted-foreground">Role</span>
+                      <select value={newMemberRole} onChange={(e) => setNewMemberRole(e.target.value as MembershipRole)} className={INPUT_CLASS}>
+                        <option value="resident">Resident</option>
+                        <option value="admin">Admin (promote)</option>
+                      </select>
+                    </label>
+                    <label className="block"><span className="mb-1 block text-[11px] font-medium text-muted-foreground">Flat / unit</span>
+                      <input type="text" value={newMemberFlat} onChange={(e) => setNewMemberFlat(e.target.value)} placeholder="B-402" className={INPUT_CLASS} />
+                    </label>
+                  </div>
+                  <p className="mt-2 text-[10px] text-muted-foreground">Promoting to Admin auto-demotes the current admin (only 1 admin at a time).</p>
+                  <button type="button" onClick={handleAddMember} disabled={adding} className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-[9px] bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{adding ? "Adding..." : "Add to society"}</button>
+                </div>
+              )}
+              {lookupUser?.alreadyMember && <p className="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-[11px] text-amber">That person is already a member of this society.</p>}
+              {inviteCode && <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/70 pt-4"><span className="text-[11px] text-muted-foreground">Invite code</span><code className="rounded-md bg-muted px-2 py-1 font-mono text-xs tracking-[0.18em] text-foreground">{inviteCode}</code></div>}
             </div>
-            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              Look up an existing account by email and add them to this society.
-            </p>
 
-            <form onSubmit={handleLookup} className="mt-4 flex gap-2">
-              <input
-                type="email"
-                value={lookupEmail}
-                onChange={(event) => setLookupEmail(event.target.value)}
-                aria-label="Resident email address"
-                placeholder="resident@example.com"
-                required
-                className={INPUT_CLASS}
-              />
-              <button
-                type="submit"
-                disabled={looking}
-                className="inline-flex h-10 shrink-0 items-center justify-center rounded-[10px] border border-border bg-card px-3.5 text-xs font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                {looking ? "Searching..." : "Find"}
-              </button>
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6 xl:col-span-7">
+              <h2 className="text-sm font-medium text-foreground">Quick actions</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Jump to common admin tasks.</p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <QuickAction label="Generate / manage bills" desc="Create bills, edit, see totals" onClick={() => setActiveTab("bills")} icon={<TrendingUp className="h-4 w-4" />} />
+                <QuickAction label="Members & roles" desc="Promote admin (1 at a time), remove" onClick={() => setActiveTab("members")} icon={<Users className="h-4 w-4" />} />
+                <QuickAction label="Reports & charts" desc="Incoming, outgoing, net, trends" onClick={() => setActiveTab("reports")} icon={<LayoutGrid className="h-4 w-4" />} />
+                <QuickAction label="Audit & notifications" desc="See who changed what" onClick={() => setActiveTab("logs")} icon={<Bell className="h-4 w-4" />} />
+              </div>
+              <div className="mt-5 grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Total billed</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "—" : formatINRFromPaise(billingStats?.billedPaise ?? 0)}</p></div>
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Legacy maintenance open</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "—" : String(maintenanceStats?.open ?? 0)}</p></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "members" && (
+          <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+            <div className="flex flex-col gap-2 border-b border-border/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div><h2 className="text-sm font-medium text-foreground">Members</h2><p className="mt-0.5 text-xs text-muted-foreground">Manage roles and access. Only one admin can be active at a time (owner can promote/demote).</p></div>
+              <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">{members.length} members</span>
+            </div>
+            {loading ? (
+              <div className="space-y-2 p-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />)}</div>
+            ) : members.length === 0 ? (
+              <div className="px-5 py-12 text-center"><p className="text-sm font-medium text-foreground">No members yet</p><p className="mt-1 text-xs text-muted-foreground">Add an existing account from Overview.</p></div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left">
+                  <thead><tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground"><th className="px-5 py-3">Member</th><th className="px-5 py-3">Flat</th><th className="px-5 py-3">Joined</th><th className="px-5 py-3">Role</th><th className="px-5 py-3 text-right">Access</th></tr></thead>
+                  <tbody className="divide-y divide-border/60 text-[13px]">
+                    {members.map((member) => {
+                      const initials = member.name.split(" ").map((p) => p[0]).join("").toUpperCase().slice(0, 2);
+                      const isOwner = member.role === "owner";
+                      return (
+                        <tr key={member._id} className="transition-colors hover:bg-muted/25">
+                          <td className="px-5 py-3.5"><div className="flex items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">{initials}</span><div className="min-w-0"><p className="truncate font-medium text-foreground">{member.name}</p><p className="truncate text-[11px] text-muted-foreground">{member.email}</p></div></div></td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{member.flat || "—"}</td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{formatDate(member.joinedAt)}</td>
+                          <td className="px-5 py-3.5">{isOwner ? <StatusBadge variant="info" size="sm">Owner</StatusBadge> : (<select value={member.role} onChange={(e) => handleRoleChange(member._id, e.target.value as MembershipRole)} className="h-8 rounded-lg border border-border bg-card px-2 text-[11px] capitalize text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"><option value="resident">Resident</option><option value="admin">Admin</option></select>)}</td>
+                          <td className="px-5 py-3.5 text-right">{isOwner ? <span className="text-[11px] text-muted-foreground">—</span> : (<button type="button" onClick={() => handleRemoveMember(member._id, member.name)} aria-label={`Remove ${member.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+
+        {activeTab === "maintenance" && (
+          <div className="space-y-5">
+            <form onSubmit={handleCreateMaintenance} className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6">
+              <div><h2 className="text-sm font-medium text-foreground">Raise a maintenance charge</h2><p className="mt-0.5 text-xs text-muted-foreground">Create a legacy maintenance record for selected members (bulk supported). These also appear in Bills.</p></div>
+              <div className="mt-5 grid gap-4 lg:grid-cols-3">
+                <div className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Members</span>
+                  <div className="flex gap-2 text-[11px]">
+                    <button type="button" className="text-primary underline" onClick={() => { setAllMaintenanceMembers(true); setSelectedMaintenanceMemberIds([]); }}>All</button>
+                    <button type="button" className="text-primary underline" onClick={() => { setAllMaintenanceMembers(false); setSelectedMaintenanceMemberIds(members.map((m) => m._id)); }}>Select all</button>
+                    <button type="button" className="text-muted-foreground underline" onClick={() => { setAllMaintenanceMembers(false); setSelectedMaintenanceMemberIds([]); }}>Clear</button>
+                  </div>
+                  <div className="mt-2 max-h-40 overflow-auto rounded-[10px] border border-input bg-card p-2 text-xs">
+                    <label className="mb-2 flex items-center gap-2 font-medium"><input type="checkbox" checked={allMaintenanceMembers} onChange={(e) => { setAllMaintenanceMembers(e.target.checked); if (e.target.checked) setSelectedMaintenanceMemberIds([]); }} />All active members ({members.length})</label>
+                    {!allMaintenanceMembers && members.map((member) => (<label key={member._id} className="flex items-center gap-2 py-1"><input type="checkbox" checked={selectedMaintenanceMemberIds.includes(member._id)} onChange={() => setSelectedMaintenanceMemberIds((prev) => prev.includes(member._id) ? prev.filter((x) => x !== member._id) : [...prev, member._id])} /><span>{member.name}{member.flat ? ` (${member.flat})` : ""}</span></label>))}
+                    {!allMaintenanceMembers && members.length === 0 && <p className="text-muted-foreground">No active members.</p>}
+                  </div>
+                </div>
+                <label className="block"><span className="mb-1.5 block text-xs font-medium text-foreground">Amount (₹)</span><input type="number" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} required className={INPUT_CLASS} /></label>
+                <label className="block"><span className="mb-1.5 block text-xs font-medium text-foreground">Due date</span><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required className={INPUT_CLASS} /></label>
+              </div>
+              <div className="mt-5 flex justify-end"><button type="submit" disabled={creating || members.length === 0 || (!allMaintenanceMembers && selectedMaintenanceMemberIds.length === 0)} className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{creating ? "Creating..." : "Create record"}</button></div>
             </form>
 
-            {lookupUser && !lookupUser.alreadyMember && (
-              <div className="mt-4 rounded-xl border border-border/70 bg-muted/30 p-3.5">
-                <p className="text-xs font-medium text-foreground">
-                  {lookupUser.name}
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  {lookupUser.email}
-                  {lookupUser.phone ? ` · ${lookupUser.phone}` : ""}
-                </p>
-
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                      Role
-                    </span>
-                    <select
-                      value={newMemberRole}
-                      onChange={(event) =>
-                        setNewMemberRole(event.target.value as MembershipRole)
-                      }
-                      className={INPUT_CLASS}
-                    >
-                      <option value="resident">Resident</option>
-                      <option value="admin">Admin</option>
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-[11px] font-medium text-muted-foreground">
-                      Flat / unit
-                    </span>
-                    <input
-                      type="text"
-                      value={newMemberFlat}
-                      onChange={(event) => setNewMemberFlat(event.target.value)}
-                      placeholder="B-402"
-                      className={INPUT_CLASS}
-                    />
-                  </label>
+            <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
+              <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+                <div><h2 className="text-sm font-medium text-foreground">Legacy maintenance records</h2><p className="mt-0.5 text-xs text-muted-foreground">Charges raised outside the monthly bill ledger (also shown in Bills).</p></div>
+                <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">{maintenance.length} records</span>
+              </div>
+              {loading ? (
+                <div className="space-y-2 p-4">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />)}</div>
+              ) : maintenance.length === 0 ? (
+                <div className="px-5 py-12 text-center"><p className="text-sm font-medium text-foreground">No maintenance records yet</p><p className="mt-1 text-xs text-muted-foreground">Use the form above to raise the first charge.</p></div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left">
+                    <thead><tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground"><th className="px-5 py-3">Member</th><th className="px-5 py-3">Amount</th><th className="px-5 py-3">Due</th><th className="px-5 py-3">Status</th></tr></thead>
+                    <tbody className="divide-y divide-border/60 text-[13px]">
+                      {maintenance.map((record) => (
+                        <tr key={record._id} className="transition-colors hover:bg-muted/25">
+                          <td className="px-5 py-3.5"><p className="font-medium text-foreground">{record.userId?.name ?? "Unknown member"}</p><p className="text-[11px] text-muted-foreground">{record.userId?.email ?? "Account removed"}</p></td>
+                          <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">{formatCurrency(record.pendingAmount)}</td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{formatDate(record.dueDate)}</td>
+                          <td className="px-5 py-3.5"><StatusBadge variant={statusVariant(record.status)} size="sm">{record.status}</StatusBadge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
+              )}
+            </section>
+          </div>
+        )}
 
-                <button
-                  type="button"
-                  onClick={handleAddMember}
-                  disabled={adding}
-                  className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-[9px] bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-                >
-                  {adding ? "Adding..." : "Add to society"}
-                </button>
+        {activeTab === "bills" && <BillingPanel members={members} onRefresh={refresh} />}
+
+        {activeTab === "reports" && (
+          <div className="space-y-5">
+            <FinancialDashboard />
+            <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div><h2 className="text-sm font-medium text-foreground">Detailed reports & charts</h2><p className="mt-0.5 text-xs text-muted-foreground">Open the full period-wise billing charts page.</p></div>
+                <Link href="/admin/charts" className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-muted">Open charts <ArrowRight className="h-3.5 w-3.5" /></Link>
               </div>
-            )}
-
-            {lookupUser?.alreadyMember && (
-              <p className="mt-3 rounded-lg bg-amber/10 px-3 py-2 text-[11px] text-amber">
-                That person is already a member of this society.
-              </p>
-            )}
-
-            {inviteCode && (
-              <div className="mt-4 flex items-center justify-between gap-3 border-t border-border/70 pt-4">
-                <span className="text-[11px] text-muted-foreground">
-                  Invite code
-                </span>
-                <code className="rounded-md bg-muted px-2 py-1 font-mono text-xs tracking-[0.18em] text-foreground">
-                  {inviteCode}
-                </code>
-              </div>
-            )}
+            </section>
           </div>
+        )}
 
-          <form
-            onSubmit={handleCreateMaintenance}
-            className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6 xl:col-span-7"
-          >
-            <div>
-              <h2 className="text-sm font-medium text-foreground">
-                Raise a maintenance charge
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Create a billing record for a member&apos;s flat.
-              </p>
-            </div>
-
-            <div className="mt-5 grid gap-4 sm:grid-cols-3">
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-foreground">
-                  Member
-                </span>
-                <select
-                  value={residentId}
-                  onChange={(event) => setResidentId(event.target.value)}
-                  required
-                  className={INPUT_CLASS}
-                >
-                  <option value="">Select a member</option>
-                  {members.map((member) => (
-                    <option key={member._id} value={member._id}>
-                      {member.name}
-                      {member.flat ? ` (${member.flat})` : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-foreground">
-                  Amount
-                </span>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value)}
-                  required
-                  className={INPUT_CLASS}
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-foreground">
-                  Due date
-                </span>
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(event) => setDueDate(event.target.value)}
-                  required
-                  className={INPUT_CLASS}
-                />
-              </label>
-            </div>
-
-            <div className="mt-5 flex justify-end">
-              <button
-                type="submit"
-                disabled={creating || members.length === 0}
-                className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-              >
-                {creating ? "Creating..." : "Create record"}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
-          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-            <div>
-              <h2 className="text-sm font-medium text-foreground">Members</h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Manage roles and access for this society.
-              </p>
-            </div>
-            <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
-              {members.length} members
-            </span>
+        {activeTab === "logs" && (
+          <div className="space-y-5">
+            <NotificationPanel />
+            <AuditLogPanel refreshToken={auditRefresh} />
           </div>
-
-          {loading ? (
-            <div className="space-y-2 p-4">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <div
-                  key={index}
-              className="h-12 animate-pulse rounded-lg bg-muted/70"
-            />
-          ))}
-        </div>
-      ) : members.length === 0 ? (
-        <div className="px-5 py-12 text-center">
-          <p className="text-sm font-medium text-foreground">No members yet</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Share the invite code or add an existing account above.
-          </p>
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                <th className="px-5 py-3">Member</th>
-                    <th className="px-5 py-3">Flat</th>
-                    <th className="px-5 py-3">Joined</th>
-                    <th className="px-5 py-3">Role</th>
-                    <th className="px-5 py-3 text-right">Access</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-border/60 text-[13px]">
-                  {members.map((member) => {
-                    const initials = member.name
-                      .split(" ")
-                      .map((part) => part[0])
-                      .join("")
-                      .toUpperCase()
-                      .slice(0, 2);
-
-                    const isOwner = member.role === "owner";
-
-                    return (
-                      <tr
-                        key={member._id}
-                        className="transition-colors hover:bg-muted/25"
-                      >
-                        <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">
-                              {initials}
-                            </span>
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-foreground">
-                                {member.name}
-                              </p>
-                              <p className="truncate text-[11px] text-muted-foreground">
-                                {member.email}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-5 py-3.5 text-muted-foreground">
-                          {member.flat || "—"}
-                        </td>
-                        <td className="px-5 py-3.5 text-muted-foreground">
-                          {formatDate(member.joinedAt)}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          {isOwner ? (
-                            <StatusBadge variant="info" size="sm">
-                              Owner
-                            </StatusBadge>
-                          ) : (
-                            <select
-                              value={member.role}
-                              onChange={(event) =>
-                                handleRoleChange(
-                                  member._id,
-                                  event.target.value as MembershipRole
-                                )
-                              }
-                              className="h-8 rounded-lg border border-border bg-card px-2 text-[11px] capitalize text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                            >
-                              <option value="resident">Resident</option>
-                              <option value="admin">Admin</option>
-                            </select>
-                          )}
-                        </td>
-                        <td className="px-5 py-3.5 text-right">
-                          {isOwner ? (
-                            <span className="text-[11px] text-muted-foreground">
-                              —
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleRemoveMember(member._id, member.name)
-                              }
-                              aria-label={`Remove ${member.name}`}
-                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
-          <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-            <div>
-              <h2 className="text-sm font-medium text-foreground">
-                Legacy maintenance records
-              </h2>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Charges raised outside the monthly bill ledger.
-              </p>
-            </div>
-            <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
-              {maintenance.length} records
-            </span>
-          </div>
-
-          {loading ? (
-            <div className="space-y-2 p-4">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="h-12 animate-pulse rounded-lg bg-muted/70"
-                />
-              ))}
-            </div>
-          ) : maintenance.length === 0 ? (
-            <div className="px-5 py-12 text-center">
-              <p className="text-sm font-medium text-foreground">
-                No maintenance records yet
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Use the form above to raise the first charge.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                    <th className="px-5 py-3">Member</th>
-                    <th className="px-5 py-3">Amount</th>
-                    <th className="px-5 py-3">Due</th>
-                    <th className="px-5 py-3">Status</th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y divide-border/60 text-[13px]">
-                  {maintenance.map((record) => (
-                    <tr
-                      key={record._id}
-                      className="transition-colors hover:bg-muted/25"
-                    >
-                      <td className="px-5 py-3.5">
-                        <p className="font-medium text-foreground">
-                          {record.userId?.name ?? "Unknown member"}
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          {record.userId?.email ?? "Account removed"}
-                        </p>
-                      </td>
-                      <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">
-                        {formatCurrency(record.pendingAmount)}
-                      </td>
-                      <td className="px-5 py-3.5 text-muted-foreground">
-                        {formatDate(record.dueDate)}
-                      </td>
-                      <td className="px-5 py-3.5">
-                        <StatusBadge
-                          variant={statusVariant(record.status)}
-                          size="sm"
-                        >
-                          {record.status}
-                        </StatusBadge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-
-        <BillingPanel members={members} onRefresh={refresh} />
-
-        <NotificationPanel />
-
-        <AuditLogPanel refreshToken={auditRefresh} />
+        )}
       </div>
     </AppShell>
   );
 }
 
-function Banner({
-  tone,
-  message,
-}: {
-  tone: "error" | "success";
-  message: string;
-}) {
+function Banner({ tone, message }: { tone: "error" | "success"; message: string }) {
   const isError = tone === "error";
-
   return (
-    <div
-      role={isError ? "alert" : "status"}
-      aria-live={isError ? "assertive" : "polite"}
-      className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
-        isError
-          ? "border-destructive/20 bg-destructive/[0.06] text-destructive"
-          : "border-emerald/20 bg-emerald/[0.07] text-emerald"
-      }`}
-    >
-      {isError ? (
-        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-      ) : (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-      )}
+    <div role={isError ? "alert" : "status"} aria-live={isError ? "assertive" : "polite"} className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${isError ? "border-destructive/20 bg-destructive/[0.06] text-destructive" : "border-emerald/20 bg-emerald/[0.07] text-emerald"}`}>
+      {isError ? <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> : <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />}
       <span>{message}</span>
     </div>
   );
 }
 
-function Stat({
-  label,
-  value,
-  detail,
-  tone = "default",
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  tone?: "default" | "success" | "warning";
-}) {
-  const dotClasses = {
-    default: "bg-muted-foreground/40",
-    success: "bg-emerald",
-    warning: "bg-amber",
-  }[tone];
-
+function StatCard({ label, value, detail, icon, tone = "default" }: { label: string; value: string; detail: string; icon: React.ReactNode; tone?: "default" | "success" | "warning" }) {
+  const toneClasses = { default: "text-muted-foreground bg-muted", success: "text-emerald-600 bg-emerald-500/10", warning: "text-amber-600 bg-amber-500/10" }[tone];
   return (
-    <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card">
-      <div className="flex items-center gap-2">
-        <span className={`h-1.5 w-1.5 rounded-full ${dotClasses}`} />
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          <p className="mt-2 truncate text-[22px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">{value}</p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground">{detail}</p>
+        </div>
+        <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${toneClasses}`}>{icon}</div>
       </div>
-      <p className="mt-2.5 text-[23px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">
-        {value}
-      </p>
-      <p className="mt-1.5 text-[11px] text-muted-foreground">{detail}</p>
     </div>
+  );
+}
+
+function QuickAction({ label, desc, onClick, icon }: { label: string; desc: string; onClick: () => void; icon: React.ReactNode }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3.5 text-left transition-colors hover:bg-muted/50">
+      <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
+      <div className="min-w-0"><p className="text-xs font-medium text-foreground">{label}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{desc}</p></div>
+    </button>
   );
 }

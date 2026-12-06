@@ -13,7 +13,6 @@ import { TableSkeleton } from "@/app/components/ui/LoadingSkeleton";
 
 const INPUT_CLASS =
   "h-10 w-full rounded-[10px] border border-input bg-card px-3 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10";
-const PAGE_SIZE = 10;
 
 type MemberOption = {
   _id: string;
@@ -23,6 +22,7 @@ type MemberOption = {
 
 type Bill = {
   _id: string;
+  id: string;
   billNumber: string;
   billingPeriod: string;
   flat: string;
@@ -33,9 +33,16 @@ type Bill = {
   interestPaise: number;
   paidInterestPaise: number;
   waivedInterestPaise: number;
+  penaltyPaise: number;
+  paidPenaltyPaise: number;
+  waivedPenaltyPaise: number;
   totalPayablePaise: number;
+  outstandingPaise: number;
   status: string;
   paymentStatus: string;
+  reason: string;
+  source: string;
+  createdAt: string | null;
 };
 
 type GenerateResponse = {
@@ -116,6 +123,10 @@ export default function BillingPanel({
   );
   const [amount, setAmount] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [reason, setReason] = useState("");
+  const [reasonCustom, setReasonCustom] = useState("");
+  const [showReasonCustom, setShowReasonCustom] = useState(false);
+  const [societyLevel, setSocietyLevel] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [allMembers, setAllMembers] = useState(true);
   const [preview, setPreview] = useState(false);
@@ -123,7 +134,6 @@ export default function BillingPanel({
   const [previewData, setPreviewData] = useState<GenerateResponse | null>(null);
   const [bills, setBills] = useState<Bill[]>([]);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [listLoading, setListLoading] = useState(true);
   const [listLoaded, setListLoaded] = useState(false);
@@ -136,6 +146,13 @@ export default function BillingPanel({
   const [filterPeriod, setFilterPeriod] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
 
+  const [editing, setEditing] = useState<Bill | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editDueDate, setEditDueDate] = useState("");
+  const [editReason, setEditReason] = useState("");
+  const [editStatus, setEditStatus] = useState("issued");
+  const [savingEdit, setSavingEdit] = useState(false);
+
   useEffect(() => {
     let cancelled = false;
 
@@ -145,8 +162,7 @@ export default function BillingPanel({
 
       try {
         const params = new URLSearchParams({
-          page: String(page),
-          limit: String(PAGE_SIZE),
+          all: "1",
         });
 
         if (filterPeriod) {
@@ -189,7 +205,49 @@ export default function BillingPanel({
     return () => {
       cancelled = true;
     };
-  }, [page, filterPeriod, filterStatus, refreshKey]);
+  }, [filterPeriod, filterStatus, refreshKey]);
+
+  function openEdit(bill: Bill) {
+    setEditing(bill);
+    setEditAmount((bill.principalPaise / 100).toString());
+    setEditDueDate(bill.dueDate ? String(bill.dueDate).slice(0, 10) : "");
+    setEditReason(bill.reason || "");
+    setEditStatus(bill.status || "issued");
+    setError("");
+    setNotice("");
+  }
+
+  async function handleSaveEdit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!editing) return;
+    if (!editReason.trim()) {
+      setError("Reason is required when editing a bill.");
+      return;
+    }
+    setSavingEdit(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiFetch<{ bill: Bill; message: string }>(`/billing/${editing._id}`, {
+        method: "PATCH",
+        body: {
+          amount: Number(editAmount),
+          dueDate: editDueDate,
+          reason: editReason.trim(),
+          status: editStatus,
+        },
+      });
+      setNotice(result.message || "Bill updated.");
+      setEditing(null);
+      setRefreshKey((c) => c + 1);
+      setListLoading(true);
+      if (onRefresh) await onRefresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update bill.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function handleGenerate(event: React.FormEvent) {
     event.preventDefault();
@@ -211,14 +269,15 @@ export default function BillingPanel({
           billingPeriod,
           amount,
           dueDate,
-          memberIds: allMembers ? undefined : selectedMemberIds,
+          reason: reason === "other" ? reasonCustom.trim() : reason,
+          memberIds: societyLevel ? undefined : (allMembers ? undefined : selectedMemberIds),
           preview,
+          societyLevel,
         },
       });
 
       setPreviewData(result);
       setNotice(result.message);
-      setPage(1);
       setRefreshKey((current) => current + 1);
       setListLoading(true);
 
@@ -235,8 +294,6 @@ export default function BillingPanel({
       setGenerating(false);
     }
   }
-
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
     <div className="space-y-5">
@@ -297,6 +354,49 @@ export default function BillingPanel({
             />
           </label>
 
+          <label className="block sm:col-span-2 xl:col-span-2">
+            <span className="mb-1.5 block text-xs font-medium text-foreground">
+              Reason / description <span className="text-destructive">*</span>
+            </span>
+            <select
+              value={reason}
+              onChange={(event) => {
+                setReason(event.target.value);
+                setShowReasonCustom(event.target.value === "other");
+                if (event.target.value !== "other") setReasonCustom("");
+              }}
+              required
+              className={INPUT_CLASS}
+            >
+              <option value="">Select a reason</option>
+              <option value="Monthly maintenance">Monthly maintenance</option>
+              <option value="Quarterly maintenance">Quarterly maintenance</option>
+              <option value="Late fee / penalty">Late fee / penalty</option>
+              <option value="Water charges">Water charges</option>
+              <option value="Electricity charges">Electricity charges</option>
+              <option value="Repair &amp; maintenance fund">Repair &amp; maintenance fund</option>
+              <option value="Sinking fund">Sinking fund</option>
+              <option value="other">Other (type below)</option>
+            </select>
+            {showReasonCustom && (
+              <input
+                type="text"
+                value={reasonCustom}
+                onChange={(event) => setReasonCustom(event.target.value)}
+                placeholder="Enter custom reason"
+                className="mt-2 w-full rounded-[10px] border border-input bg-card px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10"
+                maxLength={500}
+              />
+            )}
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {showReasonCustom && !reasonCustom
+                ? "Please enter a custom reason."
+                : !showReasonCustom && !reason
+                ? "Please select a reason."
+                : "Max 500 characters."}
+            </p>
+          </label>
+
           <div className="block xl:col-span-2">
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="block text-xs font-medium text-foreground">Members</span>
@@ -330,6 +430,15 @@ export default function BillingPanel({
             />
             Preview only
           </label>
+          <label className="flex h-10 items-center gap-2 self-end rounded-[10px] border border-border bg-card px-3 text-xs text-foreground">
+            <input
+              type="checkbox"
+              checked={societyLevel}
+              onChange={(event) => setSocietyLevel(event.target.checked)}
+              className="h-3.5 w-3.5 accent-primary"
+            />
+            Society-level mutual expense (not per member)
+          </label>
         </div>
 
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
@@ -338,7 +447,11 @@ export default function BillingPanel({
           </p>
           <button
             type="submit"
-            disabled={generating || (!allMembers && selectedMemberIds.length === 0)}
+            disabled={
+              generating ||
+              (!societyLevel && !allMembers && selectedMemberIds.length === 0) ||
+              (reason === "other" ? !reasonCustom.trim() : !reason)
+            }
             className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {generating
@@ -399,7 +512,6 @@ export default function BillingPanel({
           setListLoading(true);
           setFilterPeriod(filterPeriodDraft.trim());
           setFilterStatus(filterStatusDraft.trim());
-          setPage(1);
           setRefreshKey((current) => current + 1);
         }}
         className="flex flex-wrap items-end gap-3 rounded-2xl border border-border/80 bg-card p-4 shadow-card"
@@ -449,7 +561,6 @@ export default function BillingPanel({
               setFilterStatus("");
               setFilterPeriodDraft("");
               setFilterStatusDraft("");
-              setPage(1);
               setRefreshKey((current) => current + 1);
             }}
             className="h-9 rounded-[10px] px-3 text-xs text-muted-foreground transition-colors hover:bg-muted"
@@ -460,16 +571,32 @@ export default function BillingPanel({
       </form>
 
       <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
-        <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+        <div className="flex flex-col gap-3 border-b border-border/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-sm font-medium text-foreground">Bills</h2>
+            <h2 className="text-sm font-medium text-foreground">All bills</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Monthly bills generated for this society.
+              Every generated bill. Click a row to edit amount, due date, status, or reason.
             </p>
           </div>
-          <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
-            {total} bills
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
+              {total} total
+            </span>
+            {bills.length > 0 && (
+              <div className="flex gap-3 text-xs text-muted-foreground">
+                <span>Billed {formatINRFromPaise(bills.reduce((s, b) => s + Number(b.totalPayablePaise ?? 0), 0))}</span>
+                <span className="text-emerald-500">Collected {formatINRFromPaise(bills.reduce((s, b) => s + Number((b.paidPrincipalPaise ?? 0) + (b.paidInterestPaise ?? 0) + (b.paidPenaltyPaise ?? 0)), 0))}</span>
+                <span className="text-destructive">Outstanding {formatINRFromPaise(bills.reduce((s, b) => s + Number(b.outstandingPaise ?? 0), 0))}</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => { setListLoading(true); setRefreshKey((c)=>c+1); }}
+              className="h-8 rounded-[8px] border border-border bg-card px-3 text-[11px] text-foreground hover:bg-muted"
+            >
+              Refresh
+            </button>
+          </div>
         </div>
 
         {listError && (
@@ -481,14 +608,10 @@ export default function BillingPanel({
         {listLoading ? (
           <TableSkeleton rows={4} />
         ) : listLoaded && bills.length === 0 ? (
-          <EmptyState
-            icon={<ReceiptText className="h-5 w-5" />}
-            title="No bills yet"
-            description="Generate the first monthly bill using the form above."
-          />
+          <EmptyState icon={<ReceiptText className="h-5 w-5" />} title="No bills found" description="Generate a monthly bill using the form above, or clear filters." />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[860px] text-left">
               <thead>
                 <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                   <th className="px-5 py-3">Bill</th>
@@ -497,39 +620,21 @@ export default function BillingPanel({
                   <th className="px-5 py-3">Amount</th>
                   <th className="px-5 py-3">Due</th>
                   <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Reason</th>
+                  <th className="px-5 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60 text-[13px]">
                 {bills.map((bill) => (
-                  <tr
-                    key={bill._id}
-                    className="transition-colors hover:bg-muted/25"
-                  >
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-foreground">
-                        {bill.billNumber}
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">
-                        {bill.paymentStatus}
-                      </p>
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      {bill.billingPeriod}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      {bill.flat || "—"}
-                    </td>
-                    <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">
-                      {formatINRFromPaise(bill.totalPayablePaise)}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      {formatDate(bill.dueDate)}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge variant={billVariant(bill.status)} size="sm">
-                        {bill.status}
-                      </StatusBadge>
-                    </td>
+                  <tr key={bill._id} className="transition-colors hover:bg-muted/25 cursor-pointer" onClick={() => openEdit(bill)}>
+                    <td className="px-5 py-3.5"><p className="font-medium text-foreground">{bill.billNumber}</p><p className="text-[11px] text-muted-foreground">{bill.paymentStatus}</p></td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{bill.billingPeriod}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{bill.flat || "—"}</td>
+                    <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">{formatINRFromPaise(bill.totalPayablePaise)}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{formatDate(bill.dueDate)}</td>
+                    <td className="px-5 py-3.5"><StatusBadge variant={billVariant(bill.status)} size="sm">{bill.status}</StatusBadge></td>
+                    <td className="px-5 py-3.5 text-muted-foreground max-w-[220px] truncate" title={bill.reason || ""}>{bill.reason || "—"}</td>
+                    <td className="px-5 py-3.5 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); openEdit(bill); }} className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted">Edit</button></td>
                   </tr>
                 ))}
               </tbody>
@@ -537,34 +642,30 @@ export default function BillingPanel({
           </div>
         )}
 
-        {total > PAGE_SIZE && (
-          <div className="flex items-center justify-between border-t border-border/70 px-5 py-3 text-[11px] text-muted-foreground">
-            <span>
-              Page {page} of {totalPages}
-            </span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setListLoading(true);
-                  setPage((current) => Math.max(1, current - 1));
-                }}
-                disabled={page <= 1}
-                className="rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setListLoading(true);
-                  setPage((current) => Math.min(totalPages, current + 1));
-                }}
-                disabled={page >= totalPages}
-                className="rounded-lg border border-border px-3 py-1.5 transition-colors hover:bg-muted disabled:opacity-50"
-              >
-                Next
-              </button>
+        {editing && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" role="dialog" aria-modal="true">
+            <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl max-h-[90vh] overflow-auto">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">Edit bill</h3>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">{editing.billNumber} · {editing.billingPeriod}</p>
+                </div>
+                <button type="button" onClick={() => setEditing(null)} className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">Close</button>
+              </div>
+              <form onSubmit={handleSaveEdit} className="mt-4 space-y-3">
+                <label className="block"><span className="mb-1 block text-xs font-medium text-foreground">Amount (₹)</span><input type="number" min={1} step={0.01} value={editAmount} onChange={(e)=>setEditAmount(e.target.value)} required className={INPUT_CLASS} /></label>
+                <label className="block"><span className="mb-1 block text-xs font-medium text-foreground">Due date</span><input type="date" value={editDueDate} onChange={(e)=>setEditDueDate(e.target.value)} required className={INPUT_CLASS} /></label>
+                <label className="block"><span className="mb-1 block text-xs font-medium text-foreground">Status</span>
+                  <select value={editStatus} onChange={(e)=>setEditStatus(e.target.value)} className={INPUT_CLASS}>
+                    <option value="draft">Draft</option><option value="issued">Issued</option><option value="partially_paid">Partially paid</option><option value="paid">Paid</option><option value="overdue">Overdue</option><option value="cancelled">Cancelled</option>
+                  </select>
+                </label>
+                <label className="block"><span className="mb-1 block text-xs font-medium text-foreground">Reason <span className="text-destructive">*</span></span><textarea value={editReason} onChange={(e)=>setEditReason(e.target.value)} required rows={3} maxLength={500} className="w-full rounded-[10px] border border-input bg-card px-3 py-2 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 resize-none" placeholder="Why was this bill created/changed?" /></label>
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <button type="button" onClick={() => setEditing(null)} className="h-9 rounded-[10px] border border-border px-4 text-xs text-foreground hover:bg-muted">Cancel</button>
+                  <button type="submit" disabled={savingEdit || !editReason.trim()} className="h-9 rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{savingEdit ? "Saving..." : "Save changes"}</button>
+                </div>
+              </form>
             </div>
           </div>
         )}

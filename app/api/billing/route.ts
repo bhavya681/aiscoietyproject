@@ -16,9 +16,10 @@ export async function GET(request: NextRequest) {
 
     const { context } = result;
     const query = Object.fromEntries(request.nextUrl.searchParams.entries());
+    const showAll = query.all === "1" || query.all === "true";
     const parsed = paginationSchema.safeParse(query);
 
-    if (!parsed.success) {
+    if (!parsed.success && !showAll) {
       return apiError("Invalid pagination parameters.", 400);
     }
 
@@ -35,14 +36,29 @@ export async function GET(request: NextRequest) {
       return apiError("You can only view your own bills.", 403);
     }
 
-    const bills = await listBills({
+    const listOptions: {
+      societyId: string;
+      userId?: string;
+      billingPeriod?: string;
+      status?: string;
+      all?: boolean;
+      page?: number;
+      limit?: number;
+    } = {
       societyId: context.societyId,
       userId: isAdmin ? requestedUserId ?? undefined : context.auth.userId,
       billingPeriod: billingPeriod ?? undefined,
       status: status ?? undefined,
-      page: parsed.data.page,
-      limit: parsed.data.limit,
-    });
+    };
+
+    if (showAll) {
+      listOptions.all = true;
+    } else {
+      listOptions.page = parsed.data!.page;
+      listOptions.limit = parsed.data!.limit;
+    }
+
+    const bills = await listBills(listOptions);
 
     return apiSuccess(bills, "Bills retrieved successfully.", 200);
   } catch (error) {

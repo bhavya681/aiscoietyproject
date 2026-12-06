@@ -30,14 +30,26 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid request body.", 400);
     }
 
-    const { userId, amount, dueDate } = body as Record<string, unknown>;
+    const { userId, memberIds, amount, dueDate } = body as Record<string, unknown>;
 
-    if (typeof userId !== "string" || !userId) {
-      return apiError("userId is required.", 400);
-    }
+    const resolvedUserIds: string[] = [];
 
-    if (!isValidObjectId(userId)) {
-      return apiError("Invalid resident id.", 400);
+    if (Array.isArray(memberIds) && memberIds.length > 0) {
+      for (const id of memberIds) {
+        if (typeof id === "string" && isValidObjectId(id)) {
+          resolvedUserIds.push(id);
+        }
+      }
+
+      if (resolvedUserIds.length === 0) {
+        return apiError("At least one valid member id is required.", 400);
+      }
+    } else {
+      if (typeof userId !== "string" || !userId || !isValidObjectId(userId)) {
+        return apiError("A valid resident id is required.", 400);
+      }
+
+      resolvedUserIds.push(userId);
     }
 
     if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
@@ -48,18 +60,6 @@ export async function POST(request: NextRequest) {
       return apiError("A valid dueDate is required.", 400);
     }
 
-    const membership = await Membership.findOne({
-      userId,
-      societyId: context.societyId,
-    }).select("_id");
-
-    if (!membership) {
-      return apiError(
-        "That resident is not a member of this society.",
-        404
-      );
-    }
-
     const normalizedDueDate = new Date(dueDate);
 
     const billingPeriod = billingPeriodFromDate(normalizedDueDate);
@@ -68,29 +68,47 @@ export async function POST(request: NextRequest) {
       return apiError("This financial period is locked. Cannot create maintenance records for locked periods. Contact platform administrator.", 409);
     }
 
-    const existing = await Maintenance.findOne({
-      userId,
+    const memberships = await Membership.find({
+      userId: { $in: resolvedUserIds },
       societyId: context.societyId,
-      dueDate: normalizedDueDate,
-    }).lean();
+    }).select("_id userId").lean();
 
-    if (existing) {
-      return apiError("Maintenance already exists for this due date.", 409);
+    const foundUserIds = new Set(memberships.map((m) => String(m.userId)));
+
+    for (const id of resolvedUserIds) {
+      if (!foundUserIds.has(id)) {
+        return apiError(`Member ${id} is not part of this society.`, 404);
+      }
     }
 
-    const maintenance = await Maintenance.create({
-      userId,
-      societyId: context.societyId,
-      // A newly raised bill starts fully outstanding.
-      monthlyAmount: amount,
-      pendingAmount: amount,
-      dueDate: normalizedDueDate,
-      status: "pending",
-    });
+    const created: unknown[] = [];
+
+    for (const membership of memberships) {
+      const existing = await Maintenance.findOne({
+        userId: membership.userId,
+        societyId: context.societyId,
+        dueDate: normalizedDueDate,
+      }).lean();
+
+      if (existing) {
+        continue;
+      }
+
+      const row = await Maintenance.create({
+        userId: membership.userId,
+        societyId: context.societyId,
+        monthlyAmount: amount,
+        pendingAmount: amount,
+        dueDate: normalizedDueDate,
+        status: "pending",
+      });
+
+      created.push(row);
+    }
 
     return apiSuccess(
-      { maintenance },
-      "Maintenance created successfully.",
+      { maintenance: created, count: created.length },
+      `Maintenance record${created.length === 1 ? "" : "s"} created successfully.`,
       201
     );
   } catch (error) {

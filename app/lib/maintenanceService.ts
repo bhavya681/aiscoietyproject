@@ -312,7 +312,7 @@ export async function recordMaintenancePayment(options: {
               paymentStatus: settled ? "paid" : "partial",
             },
           },
-          { session }
+          { session: session ?? undefined }
         );
       } else {
         // Legacy records have no interest ledger; the outstanding amount is
@@ -336,7 +336,7 @@ export async function recordMaintenancePayment(options: {
                 : { status: "pending" }),
           },
         },
-        { new: true, session }
+        { new: true, session: session ?? undefined }
       );
 
       if (!updatedMaintenance) {
@@ -346,7 +346,7 @@ export async function recordMaintenancePayment(options: {
       }
 
       if (bill) {
-        await syncBillMirror(String(bill.societyId), String(bill._id), session);
+        await syncBillMirror(String(bill.societyId), String(bill._id), session as any);
       }
 
       const payments = await Payment.create(
@@ -365,7 +365,7 @@ export async function recordMaintenancePayment(options: {
             idempotencyKey: dedupeKey,
           },
         ],
-        { session }
+        { session: session ?? undefined }
       );
 
       let allocationId: string | undefined;
@@ -385,7 +385,7 @@ export async function recordMaintenancePayment(options: {
               allocationDate: new Date(),
             },
           ],
-          { session }
+          { session: session ?? undefined }
         );
 
         allocationId = String(allocations[0]._id);
@@ -404,7 +404,7 @@ export async function recordMaintenancePayment(options: {
         await Invoice.updateMany(
           invoiceFilter,
           { $set: { status: "paid" } },
-          { session }
+          { session: session ?? undefined }
         );
       }
 

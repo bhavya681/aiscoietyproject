@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { generateBills } from "@/app/lib/billingService";
+import { generateBills, generateSocietyBill } from "@/app/lib/billingService";
 import {
   IdempotencyConflictError,
   withIdempotency,
@@ -54,8 +54,10 @@ export async function POST(request: NextRequest) {
       amountPaise: rupeesToPaise(parsed.data.amount),
       dueDate,
       creatorId: context.auth.userId,
-      userIds: parsed.data.userIds,
+      userIds: parsed.data.userIds ?? parsed.data.memberIds,
       preview: parsed.data.preview,
+      reason: parsed.data.reason,
+      societyLevel: parsed.data.societyLevel,
       requestId: getRequestId(request),
     };
 
@@ -72,12 +74,14 @@ export async function POST(request: NextRequest) {
           billingPeriod: input.billingPeriod,
           amountPaise: input.amountPaise,
           dueDate: input.dueDate.toISOString(),
+          reason: input.reason,
           userIds: input.userIds ? [...input.userIds].sort() : [],
           preview: input.preview,
+          societyLevel: input.societyLevel,
         },
         treatResultAsFailure: (result) => !result.ok,
       },
-      () => generateBills(input)
+      () => (input.societyLevel ? generateSocietyBill(input) : generateBills(input))
     );
 
     return apiSuccess(
@@ -90,6 +94,10 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (error instanceof IdempotencyConflictError) {
       return apiError(error.message, 409);
+    }
+
+    if (error instanceof RangeError) {
+      return apiError(error.message, 400);
     }
 
     console.error("Bill generation error:", error);

@@ -84,6 +84,20 @@ export async function PATCH(
       return apiError("Only an owner can manage admin roles.", 403);
     }
 
+    // Only one admin at a time: when owner promotes someone to admin,
+    // demote the current admin back to resident automatically.
+    if (role === "admin" && context.membershipRole === "owner") {
+      const existingAdmin = await Membership.findOne({
+        societyId: context.societyId,
+        role: "admin",
+        userId: { $ne: userId },
+      }).select("_id").lean();
+
+      if (existingAdmin) {
+        await Membership.findByIdAndUpdate(existingAdmin._id, { role: "resident" });
+      }
+    }
+
     const update: { role?: MembershipRole; flat?: string } = {};
 
     if (typeof role === "string") {

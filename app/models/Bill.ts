@@ -10,12 +10,12 @@ const BillSchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: true,
+      default: null,
     },
     membershipId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Membership",
-      required: true,
+      default: null,
     },
     flat: {
       type: String,
@@ -156,6 +156,13 @@ const BillSchema = new mongoose.Schema(
       enum: ["individual", "bulk"],
       default: "bulk",
     },
+    reason: {
+      type: String,
+      required: true,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: {},
@@ -166,9 +173,7 @@ const BillSchema = new mongoose.Schema(
   }
 );
 
-BillSchema.index({ societyId: 1, userId: 1, billingPeriod: 1 }, { unique: true });
 BillSchema.index({ societyId: 1, status: 1, dueDate: 1 });
-BillSchema.index({ userId: 1, dueDate: -1 });
 BillSchema.index({ societyId: 1, billingPeriod: 1 });
 BillSchema.index({ societyId: 1, outstandingPaise: 1 });
 

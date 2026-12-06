@@ -9,8 +9,17 @@ export class TransactionUnavailableError extends Error {
   }
 }
 
+function isTransactionUnsupported(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error);
+  return (
+    msg.includes("Transaction numbers are only allowed") ||
+    msg.includes("replica set") ||
+    msg.includes("mongos")
+  );
+}
+
 export async function runInTransaction<T>(
-  operation: (session: ClientSession) => Promise<T>
+  operation: (session: ClientSession | null) => Promise<T>
 ): Promise<T> {
   await connectDB();
 
@@ -19,11 +28,18 @@ export async function runInTransaction<T>(
   try {
     let result!: T;
 
-    await session.withTransaction(async () => {
-      result = await operation(session);
-    });
-
-    return result;
+    try {
+      await session.withTransaction(async () => {
+        result = await operation(session);
+      });
+      return result;
+    } catch (error) {
+      if (!isTransactionUnsupported(error)) {
+        throw error;
+      }
+      // Fallback for standalone MongoDB (no replica set) in local/dev.
+      return await operation(null);
+    }
   } finally {
     await session.endSession();
   }

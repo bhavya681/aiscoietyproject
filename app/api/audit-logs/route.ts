@@ -6,6 +6,7 @@ import { checkRateLimit } from "@/app/lib/rateLimit";
 import { requireSocietyRole } from "@/app/lib/society";
 import { paginationSchema } from "@/app/lib/validation";
 import AuditLog from "@/app/models/AuditLog";
+import User from "@/app/models/User";
 
 export async function GET(request: NextRequest) {
   try {
@@ -68,13 +69,19 @@ export async function GET(request: NextRequest) {
       AuditLog.countDocuments(filter),
     ]);
 
+    const actorIds = [...new Set(rows.map((r) => String((r as Record<string, unknown>).actorId)).filter(Boolean))];
+    const users = actorIds.length ? await User.find({ _id: { $in: actorIds } }).select("_id name email").lean() : [];
+    const userMap = new Map((users as Array<Record<string, unknown>>).map((u) => [String(u._id), { name: String(u.name || ""), email: String(u.email || "") }]));
+
     const logs = rows.map((row) => {
       const record = row as Record<string, unknown>;
-
+      const actor = userMap.get(String(record.actorId));
       return {
         _id: String(record._id),
         societyId: String(record.societyId),
         actorId: String(record.actorId),
+        actorName: actor?.name || "",
+        actorEmail: actor?.email || "",
         action: String(record.action),
         entityType: String(record.entityType),
         entityId: String(record.entityId),

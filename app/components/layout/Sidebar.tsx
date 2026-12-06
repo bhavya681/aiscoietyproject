@@ -13,6 +13,7 @@ import {
   LogOut,
   MessageCircle,
   Shield,
+  TrendingUp,
   User,
   Wrench,
   X,
@@ -37,6 +38,7 @@ const SUPPORT_NAVIGATION = [
 
 const ADMIN_NAVIGATION = [
   { name: "Society Admin", href: "/admin", icon: Shield },
+  { name: "Reports & Charts", href: "/admin/charts", icon: TrendingUp },
 ] as const;
 
 const MAIN_ADMIN_NAVIGATION = [

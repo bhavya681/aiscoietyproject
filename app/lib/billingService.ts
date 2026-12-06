@@ -51,6 +51,8 @@ export type GenerateBillsInput = {
   userIds?: string[];
   preview?: boolean;
   requestId?: string;
+  reason?: string;
+  societyLevel?: boolean;
 };
 
 export type GeneratedBill = ReturnType<typeof serializeBill>;
@@ -189,6 +191,7 @@ export function serializeBill(bill: unknown): Record<string, unknown> {
     totalPayable: paiseToRupees(totalPayablePaise),
     status: String(row.status ?? "issued"),
     paymentStatus: String(row.paymentStatus ?? "unpaid"),
+    reason: String(row.reason ?? ""),
     createdAt: row.createdAt ?? null,
     updatedAt: row.updatedAt ?? null,
   };
@@ -207,6 +210,10 @@ export async function generateBills(
 
   if (Number.isNaN(input.dueDate.getTime())) {
     throw new RangeError("Invalid due date.");
+  }
+
+  if (!input.reason || typeof input.reason !== "string" || !input.reason.trim()) {
+    throw new RangeError("Reason is required for bill generation.");
   }
 
   const locked = await isPeriodLocked(input.societyId, input.billingPeriod);
@@ -340,10 +347,11 @@ export async function generateBills(
               paymentStatus: "unpaid",
               createdBy: input.creatorId,
               source: input.userIds?.length ? "individual" : "bulk",
+              reason: input.reason ?? "",
               metadata: {},
             },
           ],
-          { session }
+          { session: session ?? undefined }
         );
 
         await Maintenance.create(
@@ -358,7 +366,7 @@ export async function generateBills(
               status: "pending",
             },
           ],
-          { session }
+          { session: session ?? undefined }
         );
 
         created.push(serializeBill(bill[0]));
@@ -394,7 +402,7 @@ export async function generateBills(
           },
           requestId: input.requestId,
         },
-        session
+        session ?? undefined
       );
     }
 
@@ -411,13 +419,172 @@ export async function generateBills(
   });
 }
 
+export async function generateSocietyBill(
+  input: GenerateBillsInput
+): Promise<{
+  ok: true;
+  preview: boolean;
+  billingPeriod: string;
+  created: Record<string, unknown>[];
+  skipped: SkippedMember[];
+  totalAmountPaise: number;
+}> {
+  if (!isValidBillingPeriod(input.billingPeriod)) {
+    throw new RangeError("Invalid billing period.");
+  }
+
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new RangeError("Invalid amount.");
+  }
+
+  if (Number.isNaN(input.dueDate.getTime())) {
+    throw new RangeError("Invalid due date.");
+  }
+
+  if (!input.reason || typeof input.reason !== "string" || !input.reason.trim()) {
+    throw new RangeError("Reason is required for bill generation.");
+  }
+
+  const locked = await isPeriodLocked(input.societyId, input.billingPeriod);
+  if (locked) {
+    throw new RangeError("This billing period is locked. Contact platform administrator for modifications.");
+  }
+
+  const financialYear = financialYearForPeriod(input.billingPeriod);
+  const issueDate = new Date();
+  const billNumber = buildBillNumber(input.societySlug, input.billingPeriod);
+
+  try {
+    return await runInTransaction(async (session) => {
+      const bill = await Bill.create(
+        [
+          {
+            societyId: input.societyId,
+            userId: null,
+            membershipId: null,
+            flat: "",
+            billNumber,
+            billingPeriod: input.billingPeriod,
+            financialYear,
+            issueDate,
+            dueDate: input.dueDate,
+            principalPaise: input.amountPaise,
+            paidPrincipalPaise: 0,
+            outstandingPrincipalPaise: input.amountPaise,
+            interestPaise: 0,
+            paidInterestPaise: 0,
+            waivedInterestPaise: 0,
+            penaltyPaise: 0,
+            paidPenaltyPaise: 0,
+            waivedPenaltyPaise: 0,
+            totalPayablePaise: input.amountPaise,
+            outstandingPaise: input.amountPaise,
+            status: "issued",
+            paymentStatus: "unpaid",
+            createdBy: input.creatorId,
+            source: "individual",
+            reason: (input.reason || "").trim(),
+            metadata: {},
+          },
+        ],
+        { session }
+      );
+
+      await writeAuditLog(
+        {
+          societyId: input.societyId,
+          actorId: input.creatorId,
+          action: "bill.generated",
+          entityType: "Bill",
+          entityId: String(bill[0]._id),
+          after: {
+            billNumber,
+            amountPaise: input.amountPaise,
+            billingPeriod: input.billingPeriod,
+            financialYear,
+            reason: (input.reason || "").trim(),
+          },
+          requestId: input.requestId,
+        },
+        session ?? undefined
+      );
+
+      return {
+        ok: true,
+        preview: false,
+        billingPeriod: input.billingPeriod,
+        created: [serializeBill(bill[0])],
+        skipped: [],
+        totalAmountPaise: input.amountPaise,
+      };
+    });
+  } catch (error) {
+    // Fallback: MongoDB transactions require a replica set. If unavailable,
+    // write without a session so the bill is still created.
+    const bill = await Bill.create({
+      societyId: input.societyId,
+      userId: null,
+      membershipId: null,
+      flat: "",
+      billNumber,
+      billingPeriod: input.billingPeriod,
+      financialYear,
+      issueDate: new Date(),
+      dueDate: input.dueDate,
+      principalPaise: input.amountPaise,
+      paidPrincipalPaise: 0,
+      outstandingPrincipalPaise: input.amountPaise,
+      interestPaise: 0,
+      paidInterestPaise: 0,
+      waivedInterestPaise: 0,
+      penaltyPaise: 0,
+      paidPenaltyPaise: 0,
+      waivedPenaltyPaise: 0,
+      totalPayablePaise: input.amountPaise,
+      outstandingPaise: input.amountPaise,
+      status: "issued",
+      paymentStatus: "unpaid",
+      createdBy: input.creatorId,
+      source: "individual",
+      reason: (input.reason || "").trim(),
+      metadata: {},
+    });
+
+    await writeAuditLog({
+      societyId: input.societyId,
+      actorId: input.creatorId,
+      action: "bill.generated",
+      entityType: "Bill",
+      entityId: String(bill._id),
+      after: {
+        billNumber,
+        amountPaise: input.amountPaise,
+        billingPeriod: input.billingPeriod,
+        financialYear,
+        reason: (input.reason || "").trim(),
+      },
+      requestId: input.requestId,
+    });
+
+    return {
+      ok: true,
+      preview: false,
+      billingPeriod: input.billingPeriod,
+      created: [serializeBill(bill)],
+      skipped: [],
+      totalAmountPaise: input.amountPaise,
+    };
+  }
+}
+
 export async function listBills(options: {
   societyId: string;
   userId?: string;
   billingPeriod?: string;
   status?: string;
-  page: number;
-  limit: number;
+  page?: number;
+  limit?: number;
+  all?: boolean;
 }): Promise<{
   bills: Record<string, unknown>[];
   total: number;
@@ -440,22 +607,85 @@ export async function listBills(options: {
     filter.status = options.status;
   }
 
-  const skip = (options.page - 1) * options.limit;
+  const maintenanceFilter: Record<string, unknown> = {
+    societyId: options.societyId,
+    billId: null,
+  };
+  if (options.userId) maintenanceFilter.userId = options.userId;
+  if (options.status) {
+    const statusMap: Record<string, string> = { paid: "paid", overdue: "overdue", issued: "pending", partially_paid: "pending", draft: "pending", cancelled: "__none__" };
+    const mStatus = statusMap[options.status];
+    if (mStatus === "__none__") maintenanceFilter.status = "__none__";
+    else if (mStatus) maintenanceFilter.status = mStatus;
+  }
 
-  const [rows, total] = await Promise.all([
-    Bill.find(filter)
-      .sort({ dueDate: -1, createdAt: -1 })
-      .skip(skip)
-      .limit(options.limit)
-      .lean(),
-    Bill.countDocuments(filter),
+  const [billRows, maintenanceRows] = await Promise.all([
+    Bill.find(filter).sort({ dueDate: -1, createdAt: -1 }).lean(),
+    Maintenance.find(maintenanceFilter).sort({ dueDate: -1, createdAt: -1 }).lean(),
   ]);
 
+  const maintenanceAsBills = maintenanceRows.map((m: any) => ({
+    _id: String(m._id),
+    id: String(m._id),
+    billNumber: `MAINT-${String(m._id).slice(-8).toUpperCase()}`,
+    societyId: readString(m.societyId),
+    userId: readString(m.userId),
+    membershipId: "",
+    flat: "",
+    billingPeriod: `Maintenance ${new Date(m.dueDate).toISOString().slice(0, 7)}`,
+    financialYear: "",
+    issueDate: m.createdAt ?? null,
+    dueDate: m.dueDate ?? null,
+    principalPaise: Math.round(Number(m.monthlyAmount ?? 0) * 100),
+    paidPrincipalPaise: Math.round((Number(m.monthlyAmount ?? 0) - Number(m.pendingAmount ?? 0)) * 100),
+    outstandingPrincipalPaise: Math.round(Number(m.pendingAmount ?? 0) * 100),
+    interestPaise: 0,
+    paidInterestPaise: 0,
+    waivedInterestPaise: 0,
+    penaltyPaise: 0,
+    paidPenaltyPaise: 0,
+    waivedPenaltyPaise: 0,
+    totalPayablePaise: Math.round(Number(m.monthlyAmount ?? 0) * 100),
+    outstandingPaise: Math.round(Number(m.pendingAmount ?? 0) * 100),
+    status: m.status === "paid" ? "paid" : m.status === "overdue" ? "overdue" : "issued",
+    paymentStatus: m.status === "paid" ? "paid" : "unpaid",
+    reason: "Maintenance charge",
+    createdAt: m.createdAt ?? null,
+    updatedAt: m.updatedAt ?? null,
+    source: "maintenance",
+  }));
+
+  let allBills = [...billRows.map(serializeBill), ...maintenanceAsBills].sort(
+    (a: any, b: any) => {
+      const aDate = new Date(a.dueDate ?? a.createdAt ?? 0).getTime();
+      const bDate = new Date(b.dueDate ?? b.createdAt ?? 0).getTime();
+      return bDate - aDate;
+    }
+  );
+  if (options.billingPeriod) {
+    // maintenance rows don't carry billingPeriod; keep bills matching period and maintenance matching month
+    const month = options.billingPeriod;
+    allBills = allBills.filter((b: any) => String(b.billingPeriod ?? "").includes(month) || (b.source === "maintenance" && String(b.dueDate ?? "").startsWith(month)));
+  }
+
+  if (options.all) {
+    return {
+      bills: allBills,
+      total: allBills.length,
+      page: 1,
+      limit: allBills.length,
+    };
+  }
+
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 25;
+  const skip = (page - 1) * limit;
+
   return {
-    bills: rows.map(serializeBill),
-    total,
-    page: options.page,
-    limit: options.limit,
+    bills: allBills.slice(skip, skip + limit),
+    total: allBills.length,
+    page,
+    limit,
   };
 }
 
@@ -490,4 +720,19 @@ export function billDuePaise(bill: Record<string, unknown>): number {
   const interestDue = Math.max(0, interest - paidInterest - waivedInterest);
   const penaltyDue = Math.max(0, penalty - paidPenalty - waivedPenalty);
   return Math.max(0, principal - paidPrincipal) + interestDue + penaltyDue;
+}
+
+export async function updateBill(options: {
+  societyId: string;
+  billId: string;
+  update: Record<string, unknown>;
+  actorId: string;
+}): Promise<Record<string, unknown> | null> {
+  const bill = await Bill.findOneAndUpdate(
+    { _id: options.billId, societyId: options.societyId },
+    { $set: options.update },
+    { new: true, runValidators: true }
+  ).lean();
+
+  return bill ? serializeBill(bill) : null;
 }

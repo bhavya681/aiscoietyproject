@@ -15,11 +15,15 @@ const PAGE_SIZE = 10;
 type AuditLog = {
   _id: string;
   actorId: string;
+  actorName?: string;
+  actorEmail?: string;
   action: string;
   entityType: string;
   entityId: string;
   reason: string;
   requestId: string;
+  before?: unknown;
+  after?: unknown;
   createdAt: string | null;
 };
 
@@ -33,11 +37,32 @@ type AuditLogResponse = {
 };
 
 function shortId(value: string) {
-  if (!value) {
-    return "—";
-  }
-
+  if (!value) return "—";
   return value.length > 12 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
+}
+
+function actionLabel(action: string) {
+  return action.replace(/[._-]+/g, " ").replace(/([a-z])/g, (m) => m.toUpperCase());
+}
+
+function summarize(log: AuditLog) {
+  const after = (log.after && typeof log.after === "object") ? (log.after as Record<string, unknown>) : null;
+  if (log.action === "bill.generated" && after) {
+    const count = after.count ?? "?";
+    const period = after.billingPeriod ?? log.entityId;
+    const amt = typeof after.totalAmountPaise === "number" ? ` · ₹${(after.totalAmountPaise/100).toLocaleString("en-IN")}` : "";
+    return `${count} bill(s) for ${period}${amt}`;
+  }
+  if (log.action === "bill.modified" && after) {
+    const parts: string[] = [];
+    if (after.status) parts.push(`status: ${String(after.status)}`);
+    if (typeof after.principalPaise === "number") parts.push(`amount: ₹${(after.principalPaise/100).toLocaleString("en-IN")}`);
+    if (after.dueDate) parts.push(`due: ${String(after.dueDate).slice(0,10)}`);
+    if (after.reason) parts.push(`reason: ${String(after.reason)}`);
+    return parts.length ? parts.join(" · ") : "Bill details updated";
+  }
+  if (log.reason) return log.reason;
+  return "—";
 }
 
 export default function AuditLogPanel({
@@ -209,39 +234,41 @@ export default function AuditLogPanel({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left">
+            <table className="w-full min-w-[860px] text-left">
               <thead>
                 <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                   <th className="px-5 py-3">Time</th>
                   <th className="px-5 py-3">Action</th>
-                  <th className="px-5 py-3">Entity</th>
+                  <th className="px-5 py-3">Details</th>
                   <th className="px-5 py-3">Actor</th>
-                  <th className="px-5 py-3">Request</th>
+                  <th className="px-5 py-3">Reference</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60 text-[12px]">
                 {logs.map((log) => (
-                  <tr
-                    key={log._id}
-                    className="transition-colors hover:bg-muted/25"
-                  >
-                    <td className="px-5 py-3.5 text-muted-foreground">
+                  <tr key={log._id} className="align-top transition-colors hover:bg-muted/25">
+                    <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground">
                       {formatDateTime(log.createdAt)}
                     </td>
-                    <td className="px-5 py-3.5 font-medium text-foreground">
-                      {log.action}
-                    </td>
-                    <td className="px-5 py-3.5 text-muted-foreground">
-                      {log.entityType}
-                      <span className="block text-[10px]">
-                        {shortId(log.entityId)}
+                    <td className="px-5 py-3.5">
+                      <span className="inline-flex rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-foreground">
+                        {actionLabel(log.action)}
                       </span>
+                      <p className="mt-1 text-[10px] text-muted-foreground">{log.action}</p>
+                    </td>
+                    <td className="px-5 py-3.5 text-foreground">
+                      <p className="text-[12px]">{summarize(log)}</p>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {log.entityType}{log.entityId ? ` · ${log.entityId}` : ""}
+                      </p>
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">
-                      {shortId(log.actorId)}
+                      <p className="text-[12px] text-foreground">{log.actorName || "System / Unknown"}</p>
+                      <p className="text-[10px]">{log.actorEmail || shortId(log.actorId)}</p>
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">
-                      {shortId(log.requestId)}
+                      <p className="text-[10px]">Req: {log.requestId ? shortId(log.requestId) : "—"}</p>
+                      <p className="text-[10px]">Actor ID: {shortId(log.actorId)}</p>
                     </td>
                   </tr>
                 ))}

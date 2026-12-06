@@ -47,7 +47,7 @@ const SocietySchema = new mongoose.Schema(
     // Default monthly maintenance used when the society raises a charge.
     monthlyMaintenance: {
       type: Number,
-      default: 4000,
+      default: 0,
       min: 0,
     },
   },
