@@ -9,7 +9,15 @@ const PendingActionSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["pay_maintenance"],
+      enum: [
+        "pay_maintenance",
+        "generate_society_bill",
+        "generate_member_bills",
+        "verify_platform_payment",
+        "set_platform_admin",
+        "set_financial_period_lock",
+        "review_override_request",
+      ],
       required: true,
     },
     userId: {

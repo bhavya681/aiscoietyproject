@@ -32,3 +32,24 @@
 - PageHeader component added to admin pages
 - View mode toggle (Society Admin / Website Admin)
 - Branding: SocietyAI logo replaces Building2 icon
+
+## Society Admin Actions & APIs
+- Members: GET /api/admin/users; PUT /api/admin/users/[id]/role; DELETE /api/admin/users/[id]
+- Maintenance: GET/POST /api/admin/maintenance
+- Bulk billing: POST /api/billing/generate
+- Interest: GET/POST /api/billing/interest/config; POST preview/calculate/waive/reverse; GET history
+- Penalty: GET/POST /api/billing/penalty/config; POST apply/waive/adjust
+- Reports: GET /api/admin/reports/collection, /member-outstanding, /aging
+- Financial: GET /api/admin/financial-summary, /api/admin/charts
+- Notifications: GET /api/notifications; PATCH /api/notifications/[id]
+- Chat: GET/POST /api/societies/chat/messages
+
+## Website (Platform) Admin Actions & APIs
+- Dashboard: GET /api/platform/dashboard, /analytics, /alerts, /health
+- Societies: GET /api/platform/societies, /societies/[id], /societies/[id]/financials
+- Payments: GET /api/platform/payments; GET /api/platform/payments/[id]/verify
+- Interest/Waivers/Reversals: GET /api/platform/interest, /waivers, /reversals
+- Audit: GET /api/platform/audit
+- Users: GET /api/platform/users, /users/[id]; PUT /api/platform/users/[id]/platform-admin
+- Financial periods: GET/POST /api/platform/financial-periods; override request/review
+
