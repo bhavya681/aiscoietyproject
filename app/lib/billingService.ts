@@ -450,130 +450,112 @@ export async function generateSocietyBill(
     throw new RangeError("This billing period is locked. Contact platform administrator for modifications.");
   }
 
+  const existing = await Bill.exists({
+    societyId: input.societyId,
+    billingPeriod: input.billingPeriod,
+    $or: [{ userId: null }, { userId: { $exists: false } }],
+  });
+
+  if (existing) {
+    throw new RangeError("A society-level bill already exists for this billing period.");
+  }
+
+  if (input.preview) {
+    return {
+      ok: true,
+      preview: true,
+      billingPeriod: input.billingPeriod,
+      created: [],
+      skipped: [],
+      totalAmountPaise: input.amountPaise,
+    };
+  }
+
   const financialYear = financialYearForPeriod(input.billingPeriod);
   const issueDate = new Date();
   const billNumber = buildBillNumber(input.societySlug, input.billingPeriod);
 
-  try {
-    return await runInTransaction(async (session) => {
-      const bill = await Bill.create(
-        [
-          {
-            societyId: input.societyId,
-            userId: null,
-            membershipId: null,
-            flat: "",
-            billNumber,
-            billingPeriod: input.billingPeriod,
-            financialYear,
-            issueDate,
-            dueDate: input.dueDate,
-            principalPaise: input.amountPaise,
-            paidPrincipalPaise: 0,
-            outstandingPrincipalPaise: input.amountPaise,
-            interestPaise: 0,
-            paidInterestPaise: 0,
-            waivedInterestPaise: 0,
-            penaltyPaise: 0,
-            paidPenaltyPaise: 0,
-            waivedPenaltyPaise: 0,
-            totalPayablePaise: input.amountPaise,
-            outstandingPaise: input.amountPaise,
-            status: "issued",
-            paymentStatus: "unpaid",
-            createdBy: input.creatorId,
-            source: "individual",
-            reason: (input.reason || "").trim(),
-            metadata: {},
-          },
-        ],
-        { session }
-      );
-
-      await writeAuditLog(
+  const createBill = async (session: ClientSession | null) => {
+    const [bill] = await Bill.create(
+      [
         {
           societyId: input.societyId,
-          actorId: input.creatorId,
-          action: "bill.generated",
-          entityType: "Bill",
-          entityId: String(bill[0]._id),
-          after: {
-            billNumber,
-            amountPaise: input.amountPaise,
-            billingPeriod: input.billingPeriod,
-            financialYear,
-            reason: (input.reason || "").trim(),
-          },
-          requestId: input.requestId,
+          userId: null,
+          membershipId: null,
+          flat: "",
+          billNumber,
+          billingPeriod: input.billingPeriod,
+          financialYear,
+          issueDate,
+          dueDate: input.dueDate,
+          principalPaise: input.amountPaise,
+          paidPrincipalPaise: 0,
+          outstandingPrincipalPaise: input.amountPaise,
+          interestPaise: 0,
+          paidInterestPaise: 0,
+          waivedInterestPaise: 0,
+          penaltyPaise: 0,
+          paidPenaltyPaise: 0,
+          waivedPenaltyPaise: 0,
+          totalPayablePaise: input.amountPaise,
+          outstandingPaise: input.amountPaise,
+          status: "issued",
+          paymentStatus: "unpaid",
+          createdBy: input.creatorId,
+          source: "individual",
+          reason: (input.reason || "").trim(),
+          metadata: { societyLevel: true },
         },
-        session ?? undefined
-      );
+      ],
+      { session: session ?? undefined }
+    );
 
-      return {
-        ok: true,
-        preview: false,
-        billingPeriod: input.billingPeriod,
-        created: [serializeBill(bill[0])],
-        skipped: [],
-        totalAmountPaise: input.amountPaise,
-      };
-    });
-  } catch (error) {
-    // Fallback: MongoDB transactions require a replica set. If unavailable,
-    // write without a session so the bill is still created.
-    const bill = await Bill.create({
-      societyId: input.societyId,
-      userId: null,
-      membershipId: null,
-      flat: "",
-      billNumber,
-      billingPeriod: input.billingPeriod,
-      financialYear,
-      issueDate: new Date(),
-      dueDate: input.dueDate,
-      principalPaise: input.amountPaise,
-      paidPrincipalPaise: 0,
-      outstandingPrincipalPaise: input.amountPaise,
-      interestPaise: 0,
-      paidInterestPaise: 0,
-      waivedInterestPaise: 0,
-      penaltyPaise: 0,
-      paidPenaltyPaise: 0,
-      waivedPenaltyPaise: 0,
-      totalPayablePaise: input.amountPaise,
-      outstandingPaise: input.amountPaise,
-      status: "issued",
-      paymentStatus: "unpaid",
-      createdBy: input.creatorId,
-      source: "individual",
-      reason: (input.reason || "").trim(),
-      metadata: {},
-    });
-
-    await writeAuditLog({
-      societyId: input.societyId,
-      actorId: input.creatorId,
-      action: "bill.generated",
-      entityType: "Bill",
-      entityId: String(bill._id),
-      after: {
-        billNumber,
-        amountPaise: input.amountPaise,
-        billingPeriod: input.billingPeriod,
-        financialYear,
-        reason: (input.reason || "").trim(),
+    await writeAuditLog(
+      {
+        societyId: input.societyId,
+        actorId: input.creatorId,
+        action: "bill.generated",
+        entityType: "Bill",
+        entityId: String(bill._id),
+        after: {
+          billNumber,
+          amountPaise: input.amountPaise,
+          billingPeriod: input.billingPeriod,
+          financialYear,
+          reason: (input.reason || "").trim(),
+          societyLevel: true,
+        },
+        requestId: input.requestId,
       },
-      requestId: input.requestId,
-    });
+      session ?? undefined
+    );
 
     return {
-      ok: true,
+      ok: true as const,
       preview: false,
       billingPeriod: input.billingPeriod,
       created: [serializeBill(bill)],
       skipped: [],
       totalAmountPaise: input.amountPaise,
     };
+  };
+
+  try {
+    return await runInTransaction((session) => createBill(session));
+  } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      throw new RangeError("A society-level bill already exists for this billing period.");
+    }
+    // Fallback: MongoDB transactions require a replica set. If unavailable,
+    // write without a session so the bill is still created.
+    try {
+      return await createBill(null);
+    } catch (fallbackError) {
+      if (isDuplicateKeyError(fallbackError)) {
+        throw new RangeError("A society-level bill already exists for this billing period.");
+      }
+      throw fallbackError;
+    }
   }
 }
 

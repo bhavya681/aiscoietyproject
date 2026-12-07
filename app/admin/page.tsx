@@ -79,14 +79,13 @@ interface AdminSummaryResponse {
   summary: AdminSummary;
 }
 type MembershipRole = "admin" | "resident";
-type TabKey = "overview" | "members" | "maintenance" | "bills" | "reports" | "logs";
+type TabKey = "overview" | "members" | "maintenance" | "bills" | "logs";
 
 const TABS: { key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "overview", label: "Overview", icon: LayoutGrid },
   { key: "members", label: "Members", icon: Users },
   { key: "maintenance", label: "Maintenance", icon: FileText },
   { key: "bills", label: "Bills", icon: TrendingUp },
-  { key: "reports", label: "Reports & Charts", icon: TrendingUp },
   { key: "logs", label: "Audit & Notifications", icon: Bell },
 ];
 
@@ -397,7 +396,7 @@ export default function AdminPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <QuickAction label="Generate / manage bills" desc="Create bills, edit, see totals" onClick={() => setActiveTab("bills")} icon={<TrendingUp className="h-4 w-4" />} />
                 <QuickAction label="Members & roles" desc="Promote admin (1 at a time), remove" onClick={() => setActiveTab("members")} icon={<Users className="h-4 w-4" />} />
-                <QuickAction label="Reports & charts" desc="Incoming, outgoing, net, trends" onClick={() => setActiveTab("reports")} icon={<LayoutGrid className="h-4 w-4" />} />
+                <QuickAction label="Reports & charts" desc="Detailed period charts" href="/admin/charts" icon={<LayoutGrid className="h-4 w-4" />} />
                 <QuickAction label="Audit & notifications" desc="See who changed what" onClick={() => setActiveTab("logs")} icon={<Bell className="h-4 w-4" />} />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
@@ -499,18 +498,6 @@ export default function AdminPage() {
 
         {activeTab === "bills" && <BillingPanel members={members} onRefresh={refresh} />}
 
-        {activeTab === "reports" && (
-          <div className="space-y-5">
-            <FinancialDashboard />
-            <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6">
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div><h2 className="text-sm font-medium text-foreground">Detailed reports & charts</h2><p className="mt-0.5 text-xs text-muted-foreground">Open the full period-wise billing charts page.</p></div>
-                <Link href="/admin/charts" className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-muted">Open charts <ArrowRight className="h-3.5 w-3.5" /></Link>
-              </div>
-            </section>
-          </div>
-        )}
-
         {activeTab === "logs" && (
           <div className="space-y-5">
             <NotificationPanel />
@@ -548,11 +535,14 @@ function StatCard({ label, value, detail, icon, tone = "default" }: { label: str
   );
 }
 
-function QuickAction({ label, desc, onClick, icon }: { label: string; desc: string; onClick: () => void; icon: React.ReactNode }) {
-  return (
-    <button type="button" onClick={onClick} className="flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3.5 text-left transition-colors hover:bg-muted/50">
+function QuickAction({ label, desc, icon, onClick, href }: { label: string; desc: string; icon: React.ReactNode; onClick?: () => void; href?: string }) {
+  const className = "flex items-start gap-3 rounded-xl border border-border/70 bg-muted/20 p-3.5 text-left transition-colors hover:bg-muted/50";
+  const content = (
+    <>
       <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">{icon}</div>
       <div className="min-w-0"><p className="text-xs font-medium text-foreground">{label}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{desc}</p></div>
-    </button>
+    </>
   );
+  if (href) return <Link href={href} className={className}>{content}</Link>;
+  return <button type="button" onClick={onClick} className={className}>{content}</button>;
 }

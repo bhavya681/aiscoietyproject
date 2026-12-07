@@ -266,7 +266,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
   };
 
   const columns = [
-    { key: "severity", header: "Severity", render: (row: AlertRow) => (
+    { key: "severity", header: "Severity", mobileLabel: "Severity", render: (row: AlertRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.severity === "critical" ? "bg-destructive-100 text-destructive-800" :
         row.severity === "warning" ? "bg-amber-100 text-amber-800" :
@@ -275,10 +275,10 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
         {row.severity.toUpperCase()}
       </span>
     ) },
-    { key: "category", header: "Category", render: (row: AlertRow) => (
+    { key: "category", header: "Category", mobileLabel: "Category", render: (row: AlertRow) => (
       <span className="px-2 py-0.5 rounded bg-muted/50 text-[11px] font-medium capitalize">{row.category}</span>
     ) },
-    { key: "title", header: "Alert", render: (row: AlertRow) => (
+    { key: "title", header: "Alert", mobileLabel: "Alert", render: (row: AlertRow) => (
       <div>
         <p className="font-medium text-foreground">{row.title}</p>
         <p className="text-[11px] text-muted-foreground">{row.description}</p>
@@ -292,15 +292,15 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     { key: "relatedEntityType", header: "Related", render: (row: AlertRow) => row.relatedEntityType ? (
       <span className="font-mono text-[11px]">{row.relatedEntityType}</span>
     ) : "—", hidden: true, breakpoint: "lg" as const },
-    { key: "acknowledged", header: "Status", render: (row: AlertRow) => (
+    { key: "acknowledged", header: "Status", mobileLabel: "Status", render: (row: AlertRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.acknowledged ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
       }`}>
         {row.acknowledged ? "Acknowledged" : "Open"}
       </span>
     ) },
-    { key: "createdAt", header: "Detected", render: (row: AlertRow) => formatDate(row.createdAt) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: AlertRow) => (
+    { key: "createdAt", header: "Detected", mobileLabel: "Detected", render: (row: AlertRow) => formatDate(row.createdAt) },
+    { key: "actions", header: "Actions", mobileLabel: "Actions", className: "text-right", render: (row: AlertRow) => (
       <div className="flex items-center justify-end gap-1.5">
         <button
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"

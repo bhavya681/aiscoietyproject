@@ -44,3 +44,6 @@ Platform admin: `main-admin/index` (new, dashboard scaffold).
 - Society admin interest/audit UIs missing on mobile.
 - No E2E/RBAC tests on mobile.
 - Token refresh unsupported by backend (7-day JWT, no refresh endpoint) — session expiry handled via 401.
+## Newly Added (2026-12-07)
+- /api/admin/financial-summary, /api/admin/charts added; mobile API helpers added.
+

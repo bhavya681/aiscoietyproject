@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Building2,
   CreditCard,
@@ -12,22 +12,17 @@ import {
   AlertTriangle,
   Activity,
   Shield,
-  Settings,
   LayoutDashboard,
   ChevronLeft,
   ChevronRight,
-  LogOut,
   Building,
   DollarSign,
-  Receipt,
   FileText,
-  Search,
   RefreshCw,
-  User,
-  Briefcase,
+  Menu,
+  X,
 } from "lucide-react";
 
-import { apiFetch } from "@/app/lib/api";
 import { cn } from "@/app/lib/utils";
 
 const NAV_ITEMS = [
@@ -45,6 +40,11 @@ const NAV_ITEMS = [
   { href: "/main-admin/health", label: "Health", icon: Shield },
 ] as const;
 
+function isActivePath(pathname: string, href: string) {
+  if (href === "/main-admin") return pathname === href;
+  return pathname === href || pathname.startsWith(href + "/");
+}
+
 export default function MainAdminLayout({
   children,
 }: {
@@ -53,180 +53,135 @@ export default function MainAdminLayout({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"admin" | "normal">("admin");
 
-  const toggleViewMode = () => {
-    setViewMode((prev) => (prev === "admin" ? "normal" : "admin"));
-  };
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  const activeLabel =
+    NAV_ITEMS.find((i) => isActivePath(pathname, i.href))?.label || "Website Admin";
 
   return (
-    <div className="min-h-screen bg-background flex">
-      {/* Mobile backdrop */}
+    <div className="min-h-screen bg-background">
       {mobileOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-foreground/30 lg:hidden"
+        <button
+          type="button"
+          className="fixed inset-0 z-40 bg-foreground/30 backdrop-blur-[2px] lg:hidden"
           onClick={() => setMobileOpen(false)}
-          aria-hidden
+          aria-label="Close menu"
         />
       )}
 
-      {/* Sidebar */}
       <aside
         className={cn(
-          "fixed lg:static z-50 h-screen w-64 border-r border-border bg-card flex flex-col transition-all duration-200",
-          collapsed && "w-16"
+          "fixed inset-y-0 left-0 z-50 flex h-screen w-[260px] flex-col border-r border-border bg-card transition-transform duration-200 lg:translate-x-0",
+          mobileOpen ? "translate-x-0" : "-translate-x-full",
+          collapsed ? "lg:w-[76px]" : "lg:w-[260px]"
         )}
       >
-        {/* Header */}
         <div className="flex h-16 items-center justify-between gap-2 border-b border-border px-4">
-          <Link href="/main-admin" className="flex items-center gap-2">
-            <Building className="h-7 w-7 text-primary" />
-            <span className={cn("font-semibold text-lg transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-              Website Admin
-            </span>
+          <Link href="/main-admin" className="flex min-w-0 items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Building className="h-5 w-5" />
+            </div>
+            <div className={cn("min-w-0", collapsed && "lg:hidden")}>
+              <p className="truncate text-sm font-semibold text-foreground">Website Admin</p>
+              <p className="truncate text-[11px] text-muted-foreground">Platform control</p>
+            </div>
           </Link>
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className={cn(
-              "flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-background transition-colors hover:bg-muted",
-              collapsed && "lg:mx-auto"
-            )}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </button>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-2 py-4 space-y-1" role="navigation" aria-label="Main admin navigation">
-          {NAV_ITEMS.map((item) => {
-            const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                  isActive
-                    ? "bg-primary/10 text-primary border-l-2 border-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                  collapsed && "justify-center px-2"
-                )}
-                title={collapsed ? item.label : undefined}
-                onClick={() => setMobileOpen(false)}
-              >
-                <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-                  {item.label}
-                </span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Footer */}
-        <div className="border-t border-border p-4 space-y-2">
-          <Link
-            href="/dashboard"
-            className={cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-              collapsed && "justify-center px-2"
-            )}
-            title={collapsed ? "Normal View" : undefined}
-            onClick={() => setMobileOpen(false)}
-          >
-            <LayoutDashboard className="h-4 w-4 shrink-0" />
-            <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-              Normal View
-            </span>
-          </Link>
-          
-          <div className="pt-2 border-t border-border/50">
+          <div className="flex items-center gap-1">
             <button
-              onClick={toggleViewMode}
-              className={cn(
-                "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
-                collapsed && "justify-center px-2",
-                viewMode === "admin"
-                  ? "bg-primary/10 text-primary border-l-2 border-primary"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-              title={collapsed ? (viewMode === "admin" ? "Switch to Normal" : "Switch to Admin") : undefined}
+              type="button"
+              onClick={() => setCollapsed((v) => !v)}
+              className="hidden h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:flex"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             >
-              {viewMode === "admin" ? (
-                <>
-                  <User className="h-4 w-4 shrink-0" />
-                  <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-                    Admin Mode
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Briefcase className="h-4 w-4 shrink-0" />
-                  <span className={cn("truncate transition-opacity", collapsed && "opacity-0 w-0 overflow-hidden")}>
-                    Normal Mode
-                  </span>
-                </>
-              )}
+              {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+              aria-label="Close menu"
+            >
+              <X className="h-4 w-4" />
             </button>
           </div>
         </div>
+
+        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main admin navigation">
+          <div className="space-y-1">
+            {NAV_ITEMS.map((item) => {
+              const active = isActivePath(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  title={collapsed ? item.label : undefined}
+                  className={cn(
+                    "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
+                    active
+                      ? "bg-primary/10 text-primary"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                    collapsed && "lg:justify-center lg:px-2"
+                  )}
+                >
+                  <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
+                  <span className={cn("truncate", collapsed && "lg:hidden")}>{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+
+        <div className="border-t border-border p-3">
+          <Link
+            href="/dashboard"
+            title={collapsed ? "Normal View" : undefined}
+            className={cn(
+              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              collapsed && "lg:justify-center lg:px-2"
+            )}
+          >
+            <LayoutDashboard className="h-4 w-4 shrink-0" />
+            <span className={cn("truncate", collapsed && "lg:hidden")}>Normal View</span>
+          </Link>
+        </div>
       </aside>
 
-      {/* Mobile menu toggle */}
-      <button
-        className="lg:hidden fixed bottom-4 right-4 z-50 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg"
-        onClick={() => setMobileOpen(true)}
-        aria-label="Open menu"
-      >
-        <Building2 className="h-5 w-5" />
-      </button>
-
-      {/* Main content */}
-      <main
-        className={cn(
-          "flex-1 min-w-0 lg:ml-64 transition-all duration-200",
-          collapsed && "lg:ml-16"
-        )}
-      >
-        <div className="min-h-screen bg-background">
-          <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-xl">
-            <div className="flex h-16 items-center justify-between gap-4 px-6">
-              <h1 className="text-xl font-semibold text-foreground">
-                {NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + "/"))?.label ||
-                  "Website Admin"}
-              </h1>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={toggleViewMode}
-                  className="inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  {viewMode === "admin" ? (
-                    <>
-                      <User className="h-3.5 w-3.5" />
-                      Admin Mode
-                    </>
-                  ) : (
-                    <>
-                      <Briefcase className="h-3.5 w-3.5" />
-                      Normal Mode
-                    </>
-                  )}
-                </button>
-                <Link
-                  href="/dashboard"
-                  className="hidden sm:inline-flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <LayoutDashboard className="h-3.5 w-3.5" />
-                  Normal View
-                </Link>
+      <div className={cn("min-h-screen transition-[padding] duration-200", collapsed ? "lg:pl-[76px]" : "lg:pl-[260px]")}>
+        <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur">
+          <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-card text-foreground transition-colors hover:bg-muted lg:hidden"
+                aria-label="Open menu"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <p className="truncate text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">Main Admin</p>
+                <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">{activeLabel}</h1>
               </div>
             </div>
-          </header>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <LayoutDashboard className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Normal View</span>
+              </Link>
+            </div>
+          </div>
+        </header>
 
-          <div className="p-6">{children}</div>
-        </div>
-      </main>
+        <main className="p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
+        </main>
+      </div>
     </div>
   );
 }

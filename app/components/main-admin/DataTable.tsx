@@ -3,6 +3,7 @@ import { cn } from "@/app/lib/utils";
 interface Column<T> {
   key: string;
   header: string;
+  mobileLabel?: string;
   render?: (row: T, index: number) => React.ReactNode;
   className?: string;
   hidden?: boolean;
@@ -28,6 +29,8 @@ export default function DataTable<T>({
   rowClassName,
   className,
 }: DataTableProps<T>) {
+  const visibleColumns = columns.filter((c) => !c.hidden);
+
   if (!data.length) {
     return (
       <div className="px-5 py-12 text-center">
@@ -37,28 +40,33 @@ export default function DataTable<T>({
     );
   }
 
-  const visibleColumns = columns.filter(c => !c.hidden);
+  const mobileColumns = visibleColumns.filter((c) => c.mobileLabel);
 
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full text-left">
+      {/* Desktop/table table view */}
+      <table className="w-full text-left sm:table">
+        <caption className="sr-only">Data table</caption>
         <thead>
-          <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
+          <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground sm:table-row">
             {visibleColumns.map((col) => (
-              <th key={col.key} className={cn("px-5 py-3", col.className)}>
+              <th key={col.key} className={cn("px-5 py-3 sm:table-cell", col.className)}>
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-border/60 text-[13px]">
+        <tbody className="divide-y divide-border/60 text-[13px] sm:table-group">
           {data.map((row, index) => (
             <tr
               key={keyExtractor(row)}
-              className={cn("transition-colors hover:bg-muted/25", typeof rowClassName === "function" ? rowClassName(row, index) : rowClassName)}
+              className={cn(
+                "transition-colors hover:bg-muted/25 sm:table-row",
+                typeof rowClassName === "function" ? rowClassName(row, index) : rowClassName
+              )}
             >
               {visibleColumns.map((col) => (
-                <td key={col.key} className={cn("px-5 py-3.5", col.className)}>
+                <td key={col.key} className={cn("px-5 py-3.5 sm:table-cell", col.className)}>
                   {col.render ? col.render(row, index) : String((row as Record<string, unknown>)[col.key] ?? "")}
                 </td>
               ))}
@@ -66,6 +74,30 @@ export default function DataTable<T>({
           ))}
         </tbody>
       </table>
+
+      {/* Mobile stacked card view */}
+      {mobileColumns.length > 0 && (
+        <div className="sm:hidden space-y-3">
+          {data.map((row, index) => (
+            <div
+              key={keyExtractor(row)}
+              className="rounded-2xl border border-border/80 bg-card p-4 shadow-sm"
+            >
+              {mobileColumns.map((col) => {
+                const value = col.render ? col.render(row, index) : String((row as Record<string, unknown>)[col.key] ?? "");
+                return (
+                  <div key={col.key} className="flex items-start gap-2 pb-2 border-b border-border/50 last:border-b-0 last:pb-0">
+                    <span className="shrink-0 text-[11px] font-medium text-muted-foreground w-20 leading-none">
+                      {col.mobileLabel}
+                    </span>
+                    <div className="flex-1 min-w-0 text-[13px] text-foreground break-words">{value}</div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

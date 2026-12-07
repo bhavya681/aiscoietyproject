@@ -195,20 +195,20 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   };
 
   const columns = [
-    { key: "name", header: "User", render: (row: UserRow) => (
+    { key: "name", header: "User", mobileLabel: "User", render: (row: UserRow) => (
       <div>
         <p className="font-medium text-foreground">{row.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.email}</p>
       </div>
     ) },
-    { key: "role", header: "Role", render: (row: UserRow) => (
+    { key: "role", header: "Role", mobileLabel: "Role", render: (row: UserRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.role === "admin" ? "bg-blue-100 text-blue-800" : "bg-muted text-muted-foreground"
       }`}>
         {row.role}
       </span>
     ) },
-    { key: "platformAdmin", header: "Website Admin", render: (row: UserRow) => (
+    { key: "platformAdmin", header: "Website Admin", mobileLabel: "Website Admin", render: (row: UserRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.platformAdmin ? "bg-emerald-100 text-emerald-800" : "bg-muted text-muted-foreground"
       }`}>
@@ -216,12 +216,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         {row.platformAdmin ? "Yes" : "No"}
       </span>
     ) },
-    { key: "activeSociety", header: "Active Society", render: (row: UserRow) => row.activeSociety ? (
+    { key: "activeSociety", header: "Active Society", mobileLabel: "Active Society", render: (row: UserRow) => row.activeSociety ? (
       <Link href={`/main-admin/societies/${row.activeSociety._id}`} className="font-medium text-foreground hover:underline">
         {row.activeSociety.name} ({row.activeSociety.role})
       </Link>
     ) : "—", hidden: true, breakpoint: "md" as const },
-    { key: "societies", header: "Societies", render: (row: UserRow) => (
+    { key: "societies", header: "Societies", mobileLabel: "Societies", render: (row: UserRow) => (
       <div className="flex flex-wrap gap-1">
         {row.societies.slice(0, 3).map((s) => (
           <span key={s.societyId} className="px-2 py-0.5 rounded bg-muted/50 text-[10px] font-medium">
@@ -231,8 +231,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         {row.societies.length > 3 && <span className="px-2 py-0.5 rounded bg-muted/50 text-[10px] text-muted-foreground">+{row.societies.length - 3} more</span>}
       </div>
     ), hidden: true, breakpoint: "lg" as const },
-    { key: "createdAt", header: "Joined", render: (row: UserRow) => formatDate(row.createdAt) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: UserRow) => (
+    { key: "createdAt", header: "Joined", mobileLabel: "Joined", render: (row: UserRow) => formatDate(row.createdAt) },
+    { key: "actions", header: "Actions", mobileLabel: "Actions", className: "text-right", render: (row: UserRow) => (
       <div className="flex items-center justify-end gap-1.5">
         <Link
           href={`/main-admin/users/${row._id}`}

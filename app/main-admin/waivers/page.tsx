@@ -144,17 +144,17 @@ export default async function WaiversPage({ searchParams }: { searchParams: Prom
   };
 
   const columns = [
-    { key: "society", header: "Society", render: (row: WaiverRow) => row.society ? (
+    { key: "society", header: "Society", mobileLabel: "Society", render: (row: WaiverRow) => row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
     ) : "—" },
-    { key: "bill", header: "Bill", render: (row: WaiverRow) => row.bill && row.society ? (
+    { key: "bill", header: "Bill", mobileLabel: "Bill", render: (row: WaiverRow) => row.bill && row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
     ) : "—" },
-    { key: "user", header: "Resident", render: (row: WaiverRow) => row.user ? (
+    { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: WaiverRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
@@ -163,16 +163,16 @@ export default async function WaiversPage({ searchParams }: { searchParams: Prom
     { key: "calculation", header: "Calculation", render: (row: WaiverRow) => row.calculation ? (
       <span className="font-mono text-[11px] text-muted-foreground">{row.calculation.reference}</span>
     ) : "—", hidden: true, breakpoint: "md" as const },
-    { key: "amount", header: "Amount", render: (row: WaiverRow) => <span className="font-medium tabular-nums text-destructive">{row.amount}</span> },
-    { key: "reason", header: "Reason", render: (row: WaiverRow) => <span className="max-w-xs truncate">{row.reason}</span> },
+    { key: "amount", header: "Amount", mobileLabel: "Amount", render: (row: WaiverRow) => <span className="font-medium tabular-nums text-destructive">{row.amount}</span> },
+    { key: "reason", header: "Reason", mobileLabel: "Reason", render: (row: WaiverRow) => <span className="max-w-xs truncate">{row.reason}</span> },
     { key: "actor", header: "Approved By", render: (row: WaiverRow) => row.actor ? (
       <div>
         <p className="font-medium text-foreground">{row.actor.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.actor.email}</p>
       </div>
     ) : "—", hidden: true, breakpoint: "md" as const },
-    { key: "createdAt", header: "Date", render: (row: WaiverRow) => formatDate(row.createdAt) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: WaiverRow) => (
+    { key: "createdAt", header: "Date", mobileLabel: "Date", render: (row: WaiverRow) => formatDate(row.createdAt) },
+    { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: WaiverRow) => (
       <Link
         href={`/main-admin/waivers/${row._id}`}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"

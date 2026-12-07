@@ -100,6 +100,15 @@ export async function POST(request: NextRequest) {
       return apiError(error.message, 400);
     }
 
+    const err = error as { name?: string; code?: number; message?: string; errors?: Record<string, { message?: string }> };
+    if (err?.code === 11000) {
+      return apiError("A bill already exists for this billing period.", 409);
+    }
+    if (err?.name === "ValidationError") {
+      const msg = Object.values(err.errors ?? {})[0]?.message || err.message || "Invalid billing data.";
+      return apiError(msg, 400);
+    }
+
     console.error("Bill generation error:", error);
 
     return apiError("Internal server error.", 500);

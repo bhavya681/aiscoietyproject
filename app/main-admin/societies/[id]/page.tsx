@@ -337,7 +337,7 @@ export default async function SocietyDetailPage({ params }: SocietyDetailProps) 
             </span>
           </div>
           <Suspense fallback={<div className="p-5 space-y-3"><div className="h-12 animate-pulse rounded-lg bg-muted/70" /><div className="h-12 animate-pulse rounded-lg bg-muted/70" /></div>}>
-            <SocietyDetailTable members={members} societyId={society._id} />
+            <SocietyDetailTable members={members} />
           </Suspense>
         </section>
 

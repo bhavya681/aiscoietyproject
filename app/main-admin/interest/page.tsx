@@ -168,35 +168,30 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
   };
 
   const columns = [
-    { key: "society", header: "Society", render: (row: InterestRow) => row.society ? (
+    { key: "society", header: "Society", mobileLabel: "Society", render: (row: InterestRow) => row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
     ) : "—" },
-    { key: "bill", header: "Bill", render: (row: InterestRow) => row.bill && row.society ? (
+    { key: "bill", header: "Bill", mobileLabel: "Bill", render: (row: InterestRow) => row.bill && row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
     ) : "—" },
-    { key: "user", header: "Resident", render: (row: InterestRow) => row.user ? (
+    { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: InterestRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
     ) : "—" },
     { key: "calculationReference", header: "Reference", hidden: true, breakpoint: "md" as const },
-    { key: "period", header: "Period", render: (row: InterestRow) => `${row.periodStart} → ${row.periodEnd}`, hidden: true, breakpoint: "lg" as const },
+    { key: "period", header: "Period", hidden: true, breakpoint: "lg" as const },
     { key: "asOfDate", header: "As of", hidden: true, breakpoint: "lg" as const },
-    { key: "interestGenerated", header: "Interest", render: (row: InterestRow) => <span className="font-medium tabular-nums">{row.interestGenerated}</span> },
+    { key: "interestGenerated", header: "Interest", mobileLabel: "Interest", render: (row: InterestRow) => <span className="font-medium tabular-nums">{row.interestGenerated}</span> },
     { key: "formulaVersion", header: "Formula", hidden: true, breakpoint: "xl" as const },
-    { key: "actor", header: "Calculated By", render: (row: InterestRow) => row.actor ? (
-      <div>
-        <p className="font-medium text-foreground">{row.actor.name}</p>
-        <p className="text-[11px] text-muted-foreground">{row.actor.email}</p>
-      </div>
-    ) : "—", hidden: true, breakpoint: "md" as const },
-    { key: "calculationTimestamp", header: "Calculated", render: (row: InterestRow) => formatDate(row.calculationTimestamp) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: InterestRow) => (
+    { key: "actor", header: "Calculated By", hidden: true, breakpoint: "md" as const },
+    { key: "calculationTimestamp", header: "Calculated", mobileLabel: "Calculated", render: (row: InterestRow) => formatDate(row.calculationTimestamp) },
+    { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: InterestRow) => (
       <Link
         href={`/main-admin/interest/${row._id}`}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"

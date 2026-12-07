@@ -140,27 +140,27 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   };
 
   const columns = [
-    { key: "society", header: "Society", render: (row: AuditRow) => row.society ? (
+    { key: "society", header: "Society", mobileLabel: "Society", render: (row: AuditRow) => row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
     ) : "—" },
-    { key: "actor", header: "Actor", render: (row: AuditRow) => row.actor ? (
+    { key: "actor", header: "Actor", mobileLabel: "Actor", render: (row: AuditRow) => row.actor ? (
       <div>
         <p className="font-medium text-foreground">{row.actor.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.actor.email}</p>
       </div>
     ) : "—" },
-    { key: "action", header: "Action", render: (row: AuditRow) => (
+    { key: "action", header: "Action", mobileLabel: "Action", render: (row: AuditRow) => (
       <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-muted">{row.action}</span>
     ) },
-    { key: "entityType", header: "Entity", render: (row: AuditRow) => (
+    { key: "entityType", header: "Entity", mobileLabel: "Entity", render: (row: AuditRow) => (
       <span className="px-2 py-0.5 rounded bg-muted/50 text-[11px] font-medium">{row.entityType}</span>
     ) },
     { key: "entityId", header: "Entity ID", render: (row: AuditRow) => <span className="font-mono text-[11px]">{row.entityId}</span>, hidden: true, breakpoint: "md" as const },
     { key: "reason", header: "Reason", render: (row: AuditRow) => <span className="max-w-xs truncate">{row.reason || "—"}</span>, hidden: true, breakpoint: "lg" as const },
-    { key: "createdAt", header: "Timestamp", render: (row: AuditRow) => formatDate(row.createdAt) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: AuditRow) => (
+    { key: "createdAt", header: "Timestamp", mobileLabel: "Timestamp", render: (row: AuditRow) => formatDate(row.createdAt) },
+    { key: "actions", header: "Actions", mobileLabel: "Actions", className: "text-right", render: (row: AuditRow) => (
       <div className="flex items-center justify-end gap-1.5">
         <button
           onClick={() => navigator.clipboard.writeText(JSON.stringify(row.before, null, 2))}

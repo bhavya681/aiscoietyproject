@@ -161,32 +161,32 @@ export default async function ReversalsPage({ searchParams }: { searchParams: Pr
   };
 
   const columns = [
-    { key: "society", header: "Society", render: (row: ReversalRow) => row.society ? (
+    { key: "society", header: "Society", mobileLabel: "Society", render: (row: ReversalRow) => row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
     ) : "—" },
-    { key: "allocation", header: "Allocation", render: (row: ReversalRow) => (
+    { key: "allocation", header: "Allocation", mobileLabel: "Allocation", render: (row: ReversalRow) => (
       <div>
         <p className="font-mono text-[11px]">{row.allocation._id.slice(-8)}</p>
         <p className="text-[11px] text-muted-foreground">Principal: {row.allocation.principal} · Interest: {row.allocation.interest}</p>
       </div>
     ) },
-    { key: "payment", header: "Payment", render: (row: ReversalRow) => (
+    { key: "payment", header: "Payment", mobileLabel: "Payment", render: (row: ReversalRow) => (
       <span className="font-mono text-[11px]">{row.payment.transactionId}</span>
     ) },
-    { key: "bill", header: "Bill", render: (row: ReversalRow) => row.bill && row.society ? (
+    { key: "bill", header: "Bill", mobileLabel: "Bill", render: (row: ReversalRow) => row.bill && row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
     ) : "—" },
-    { key: "user", header: "Resident", render: (row: ReversalRow) => row.user ? (
+    { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: ReversalRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
     ) : "—" },
-    { key: "reversedAt", header: "Reversed", render: (row: ReversalRow) => formatDate(row.reversedAt) },
+    { key: "reversedAt", header: "Reversed", mobileLabel: "Reversed", render: (row: ReversalRow) => formatDate(row.reversedAt) },
     { key: "reversalReason", header: "Reason", render: (row: ReversalRow) => <span className="max-w-xs truncate">{row.reversalReason}</span>, hidden: true, breakpoint: "md" as const },
     { key: "reversedBy", header: "Reversed By", render: (row: ReversalRow) => row.reversedBy ? (
       <div>
@@ -194,7 +194,7 @@ export default async function ReversalsPage({ searchParams }: { searchParams: Pr
         <p className="text-[11px] text-muted-foreground">{row.reversedBy.email}</p>
       </div>
     ) : "—", hidden: true, breakpoint: "md" as const },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: ReversalRow) => (
+    { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: ReversalRow) => (
       <Link
         href={`/main-admin/reversals/${row._id}`}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"

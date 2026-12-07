@@ -205,21 +205,21 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
   };
 
   const columns = [
-    { key: "society", header: "Society", render: (row: PaymentRow) => row.society ? (
+    { key: "society", header: "Society", mobileLabel: "Society", render: (row: PaymentRow) => row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
     ) : "—" },
-    { key: "user", header: "Resident", render: (row: PaymentRow) => row.user ? (
+    { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: PaymentRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
     ) : "—" },
     { key: "flat", header: "Flat", hidden: true, breakpoint: "md" as const },
-    { key: "amount", header: "Amount", render: (row: PaymentRow) => <span className="font-medium tabular-nums">{row.amount}</span> },
+    { key: "amount", header: "Amount", mobileLabel: "Amount", render: (row: PaymentRow) => <span className="font-medium tabular-nums">{row.amount}</span> },
     { key: "paymentMethod", header: "Method", hidden: true, breakpoint: "lg" as const },
-    { key: "verificationStatus", header: "Verification", render: (row: PaymentRow) => (
+    { key: "verificationStatus", header: "Verification", mobileLabel: "Verification", render: (row: PaymentRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.verificationStatus === "verified" ? "bg-emerald-100 text-emerald-800" :
         row.verificationStatus === "rejected" ? "bg-destructive-100 text-destructive-800" :
@@ -229,7 +229,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       </span>
     ) },
     { key: "billNumber", header: "Bill", hidden: true, breakpoint: "lg" as const },
-    { key: "status", header: "Status", render: (row: PaymentRow) => (
+    { key: "status", header: "Status", mobileLabel: "Status", render: (row: PaymentRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.status === "success" ? "bg-emerald-100 text-emerald-800" :
         row.status === "failed" ? "bg-destructive-100 text-destructive-800" :
@@ -239,8 +239,8 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
         {row.status}
       </span>
     ) },
-    { key: "createdAt", header: "Date", render: (row: PaymentRow) => formatDate(row.createdAt) },
-    { key: "actions", header: "Actions", className: "text-right", render: (row: PaymentRow) => (
+    { key: "createdAt", header: "Date", mobileLabel: "Date", render: (row: PaymentRow) => formatDate(row.createdAt) },
+    { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: PaymentRow) => (
       <Link
         href={`/main-admin/payments/${row._id}`}
         className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"

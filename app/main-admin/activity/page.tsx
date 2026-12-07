@@ -310,13 +310,13 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   };
 
   const columns = [
-    { key: "type", header: "Type", render: (row: ActivityRow) => (
+    { key: "type", header: "Type", mobileLabel: "Type", render: (row: ActivityRow) => (
       <div className="flex items-center gap-2">
         {typeIcons[row.type] || <Activity className="h-4 w-4" />}
         <span className="font-medium capitalize">{typeLabels[row.type] || row.type}</span>
       </div>
     ) },
-    { key: "title", header: "Event", render: (row: ActivityRow) => (
+    { key: "title", header: "Event", mobileLabel: "Event", render: (row: ActivityRow) => (
       <div>
         <p className="font-medium text-foreground">{row.title}</p>
         <p className="text-[11px] text-muted-foreground">{row.description}</p>
@@ -343,7 +343,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         {row.severity}
       </span>
     ), hidden: true, breakpoint: "lg" as const },
-    { key: "timestamp", header: "Time", render: (row: ActivityRow) => formatDate(row.timestamp) },
+    { key: "timestamp", header: "Time", mobileLabel: "Time", render: (row: ActivityRow) => formatDate(row.timestamp) },
   ];
 
   const prevPage = page > 1 ? page - 1 : 1;

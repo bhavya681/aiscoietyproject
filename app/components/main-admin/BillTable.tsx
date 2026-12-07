@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { formatINRFromPaise } from "@/app/lib/money";
-import { formatDate } from "@/app/lib/types";
-import { Building2, FileText, DollarSign, CreditCard, ChevronRight } from "lucide-react";
+import DataTable from "@/app/components/main-admin/DataTable";
+import { FileText, ChevronRight } from "lucide-react";
 
 interface BillRow {
   _id: string;
@@ -30,7 +29,112 @@ interface BillTableProps {
   societyId: string;
 }
 
+function statusBadge(status: string) {
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
+        status === "paid" ? "bg-emerald-100 text-emerald-800" :
+        status === "overdue" ? "bg-destructive-100 text-destructive-800" :
+        "bg-amber-100 text-amber-800"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+function viewLink(societyId: string, id: string) {
+  return (
+    <Link
+      href={`/main-admin/societies/${societyId}/financials/${id}`}
+      className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"
+    >
+      <span>View</span>
+      <ChevronRight className="h-3.5 w-3.5" />
+    </Link>
+  );
+}
+
 export default function BillTable({ bills, societyId }: BillTableProps) {
+  const columns = [
+    {
+      key: "bill",
+      header: "Bill",
+      mobileLabel: "Bill",
+      render: (row: BillRow) => (
+        <Link
+          href={`/main-admin/societies/${societyId}/financials/${row._id}`}
+          className="flex items-center gap-3"
+        >
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
+            <FileText className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <p className="truncate font-medium text-foreground">{row.billNumber}</p>
+            <p className="truncate text-[11px] text-muted-foreground">
+              {row.billingPeriod} • {row.financialYear}
+            </p>
+          </div>
+        </Link>
+      ),
+    },
+    {
+      key: "period",
+      header: "Period",
+      mobileLabel: "Period",
+      className: "hidden md:table-cell",
+      render: (row: BillRow) => <span className="text-muted-foreground">{row.billingPeriod}</span>,
+    },
+    {
+      key: "flat",
+      header: "Flat",
+      mobileLabel: "Flat",
+      className: "hidden lg:table-cell",
+      render: (row: BillRow) => <span className="text-muted-foreground">{row.flat}</span>,
+    },
+    {
+      key: "principal",
+      header: "Principal",
+      mobileLabel: "Principal",
+      className: "hidden lg:table-cell",
+      render: (row: BillRow) => (
+        <span className="font-medium text-foreground tabular-nums">{row.principal}</span>
+      ),
+    },
+    {
+      key: "interest",
+      header: "Interest",
+      mobileLabel: "Interest",
+      className: "hidden lg:table-cell",
+      render: (row: BillRow) => (
+        <span className="font-medium text-foreground tabular-nums">{row.interest}</span>
+      ),
+    },
+    {
+      key: "outstanding",
+      header: "Outstanding",
+      mobileLabel: "Outstanding",
+      className: "hidden xl:table-cell",
+      render: (row: BillRow) => (
+        <span className="font-medium text-foreground tabular-nums">{row.outstanding}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "Status",
+      mobileLabel: "Status",
+      className: "hidden xl:table-cell",
+      render: (row: BillRow) => statusBadge(row.status),
+    },
+    {
+      key: "actions",
+      header: "Actions",
+      mobileLabel: "View",
+      className: "text-right",
+      render: (row: BillRow) => viewLink(societyId, row._id),
+    },
+  ];
+
   if (!bills.length) {
     return (
       <div className="px-5 py-12 text-center">
@@ -43,75 +147,12 @@ export default function BillTable({ bills, societyId }: BillTableProps) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left">
-        <thead>
-          <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-            <th className="px-5 py-3">Bill</th>
-            <th className="px-5 py-3 hidden md:table-cell">Period</th>
-            <th className="px-5 py-3 hidden lg:table-cell">Flat</th>
-            <th className="px-5 py-3 hidden lg:table-cell">Principal</th>
-            <th className="px-5 py-3 hidden lg:table-cell">Interest</th>
-            <th className="px-5 py-3 hidden xl:table-cell">Outstanding</th>
-            <th className="px-5 py-3 hidden xl:table-cell">Status</th>
-            <th className="px-5 py-3 text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border/60 text-[13px]">
-          {bills.map((bill) => (
-            <tr key={bill._id} className="transition-colors hover:bg-muted/25">
-              <td className="px-5 py-3.5">
-                <Link
-                  href={`/main-admin/societies/${societyId}/financials/${bill._id}`}
-                  className="flex items-center gap-3"
-                >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
-                    <FileText className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{bill.billNumber}</p>
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {bill.billingPeriod} • {bill.financialYear}
-                    </p>
-                  </div>
-                </Link>
-              </td>
-              <td className="px-5 py-3.5 hidden md:table-cell text-muted-foreground">
-                {bill.billingPeriod}
-              </td>
-              <td className="px-5 py-3.5 hidden lg:table-cell text-muted-foreground">
-                {bill.flat}
-              </td>
-              <td className="px-5 py-3.5 hidden lg:table-cell font-medium text-foreground tabular-nums">
-                {bill.principal}
-              </td>
-              <td className="px-5 py-3.5 hidden lg:table-cell font-medium text-foreground tabular-nums">
-                {bill.interest}
-              </td>
-              <td className="px-5 py-3.5 hidden xl:table-cell font-medium text-foreground tabular-nums">
-                {bill.outstanding}
-              </td>
-              <td className="px-5 py-3.5 hidden xl:table-cell">
-                <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                  bill.status === "paid" ? "bg-emerald-100 text-emerald-800" :
-                  bill.status === "overdue" ? "bg-destructive-100 text-destructive-800" :
-                  "bg-amber-100 text-amber-800"
-                }`}>
-                  {bill.status}
-                </span>
-              </td>
-              <td className="px-5 py-3.5 text-right">
-                <Link
-                  href={`/main-admin/societies/${societyId}/financials/${bill._id}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted hover:text-primary"
-                >
-                  <span>View</span>
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable
+        columns={columns}
+        data={bills}
+        keyExtractor={(row) => row._id}
+        className="w-full text-left"
+      />
     </div>
   );
 }
