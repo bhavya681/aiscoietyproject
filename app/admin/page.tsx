@@ -20,6 +20,7 @@ import AuditLogPanel from "@/app/components/admin/AuditLogPanel";
 import BillingPanel from "@/app/components/admin/BillingPanel";
 import FinancialDashboard from "@/app/components/admin/FinancialDashboard";
 import NotificationPanel from "@/app/components/admin/NotificationPanel";
+import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import { formatDate } from "@/app/lib/types";
