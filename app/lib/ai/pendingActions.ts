@@ -6,7 +6,7 @@ import type { PaymentMethod } from "@/app/lib/maintenanceService";
 
 const ACTION_TTL_MS = 5 * 60 * 1000;
 
-export type PendingActionType = "pay_maintenance";
+export type PendingActionType = "pay_maintenance" | "delete_maintenance";
 
 export type PendingAction = {
   id: string;
@@ -80,6 +80,43 @@ export async function createPendingPayment(input: {
     amount: input.amount,
     amountPaise: input.amountPaise,
     paymentMethod: input.paymentMethod,
+    status: "pending",
+    expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
+  });
+
+  return serialize(action as unknown as PendingActionRow);
+}
+
+export async function createPendingDelete(input: {
+  userId: string;
+  societyId?: string;
+  societyRole?: "owner" | "admin" | "resident";
+  maintenanceId: string;
+}): Promise<PendingAction> {
+  // Destructive actions are restricted to society admins and owners.
+  if (input.societyRole !== "owner" && input.societyRole !== "admin") {
+    throw new Error("Only society admins or owners can delete maintenance records.");
+  }
+
+  await connectDB();
+
+  const now = new Date();
+
+  await PendingAction.updateMany(
+    { userId: input.userId, type: "delete_maintenance", status: "pending" },
+    { $set: { status: "superseded" } }
+  );
+
+  const action = await PendingAction.create({
+    id: randomUUID(),
+    type: "delete_maintenance",
+    userId: input.userId,
+    societyId: input.societyId ?? null,
+    societyRole: input.societyRole,
+    maintenanceId: input.maintenanceId,
+    amount: 0,
+    amountPaise: 0,
+    paymentMethod: "manual",
     status: "pending",
     expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
   });

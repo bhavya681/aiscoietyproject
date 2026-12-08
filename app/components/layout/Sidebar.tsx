@@ -38,7 +38,7 @@ const SUPPORT_NAVIGATION = [
 
 const ADMIN_NAVIGATION = [
   { name: "Society Admin", href: "/admin", icon: Shield },
-  { name: "Reports & Charts", href: "/admin/charts", icon: TrendingUp },
+  { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
 ] as const;
 
 const MAIN_ADMIN_NAVIGATION = [
@@ -78,6 +78,8 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
     onCollapse?.(next);
   }
 
+  const activeSocietyName = user?.activeSociety?.name || "No society selected";
+
   return (
     <aside
       className={cn(
@@ -100,7 +102,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
                 Society<span className="text-primary">AI</span>
               </span>
               <span className="block truncate text-[11px] text-muted-foreground">
-                Palm Grove Residency
+                {activeSocietyName}
               </span>
             </span>
           )}

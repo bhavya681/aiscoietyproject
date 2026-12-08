@@ -382,7 +382,27 @@ export default function ChatBox() {
     setActiveMessages((previous) =>
       previous.map((item) => (item.id === message.id ? { ...item, confirmation: null } : item))
     );
-    sendMessage("No, cancel the payment.");
+    sendMessage(
+      message.confirmation?.type === "delete"
+        ? "No, cancel the deletion."
+        : "No, cancel the payment."
+    );
+  }
+
+  function confirmDelete(message: Message) {
+    if (!message.confirmation) return;
+    const confirmationId = message.confirmation.id;
+    setActiveMessages((previous) =>
+      previous.map((item) => (item.id === message.id ? { ...item, confirmation: null } : item))
+    );
+    sendMessage("Yes, delete it.", confirmationId);
+  }
+
+  function cancelDelete(message: Message) {
+    setActiveMessages((previous) =>
+      previous.map((item) => (item.id === message.id ? { ...item, confirmation: null } : item))
+    );
+    sendMessage("No, cancel the deletion.");
   }
 
   const showWelcome = messages.length === 0;
@@ -560,7 +580,35 @@ export default function ChatBox() {
                           )}
                         </div>
 
-                        {message.confirmation && (
+                        {message.confirmation && message.confirmation.type === "delete" && (
+                          <div className="mt-3 rounded-xl border border-destructive/30 bg-destructive/[0.06] p-4">
+                            <p className="text-xs font-semibold text-destructive">
+                              Deletion approval required
+                            </p>
+                            <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
+                              You are about to delete a maintenance record. This action cannot be undone.
+                            </p>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => confirmDelete(message)}
+                                disabled={loading}
+                                className="h-9 rounded-lg bg-destructive px-3.5 text-xs font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Confirm delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => cancelDelete(message)}
+                                disabled={loading}
+                                className="h-9 rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {message.confirmation && message.confirmation.type !== "delete" && (
                           <div className="mt-3 rounded-xl border border-amber/30 bg-amber/[0.06] p-4">
                             <p className="text-xs font-semibold text-foreground">
                               Payment approval required

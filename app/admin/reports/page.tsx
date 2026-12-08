@@ -7,36 +7,7 @@ import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import { formatINRFromPaise } from "@/app/lib/money";
-import { formatDate, type ProfileResponse, type MembershipRole } from "@/app/lib/types";
-
-type MemberOption = {
-  _id: string;
-  name: string;
-  email: string;
-  flat?: string;
-  role: MembershipRole;
-};
-
-type Bill = {
-  _id: string;
-  billNumber: string;
-  billingPeriod: string;
-  flat: string;
-  dueDate: string | null;
-  principalPaise: number;
-  paidPrincipalPaise: number;
-  outstandingPrincipalPaise: number;
-  interestPaise: number;
-  paidInterestPaise: number;
-  waivedInterestPaise: number;
-  penaltyPaise: number;
-  paidPenaltyPaise: number;
-  waivedPenaltyPaise: number;
-  totalPayablePaise: number;
-  outstandingPaise: number;
-  status: string;
-  paymentStatus: string;
-};
+import { formatDate, type ProfileResponse } from "@/app/lib/types";
 
 type CollectionReport = {
   totalBilledPaise: number;
@@ -45,12 +16,7 @@ type CollectionReport = {
   collectionRate: number;
 };
 
-type AgingBucket = {
-  bucket: string;
-  count: number;
-  amountPaise: number;
-};
-
+type AgingBucket = { bucket: string; count: number; amountPaise: number };
 type MemberOutstanding = {
   _id: string;
   name: string;
@@ -61,39 +27,23 @@ type MemberOutstanding = {
   oldestDueDate: string | null;
 };
 
-async function fetchCollectionReport(): Promise<CollectionReport> {
-  const data = await apiFetch<{ report: CollectionReport }>(`/api/admin/reports/collection`);
-  return data.report;
-}
-
-async function fetchAgingReport(): Promise<AgingBucket[]> {
-  const data = await apiFetch<{ buckets: AgingBucket[] }>(`/api/admin/reports/aging`);
-  return data.buckets;
-}
-
-async function fetchMemberOutstanding(): Promise<MemberOutstanding[]> {
-  const data = await apiFetch<{ members: MemberOutstanding[] }>(`/api/admin/reports/member-outstanding`);
-  return data.members;
-}
-
-async function fetchMembers(): Promise<MemberOption[]> {
-  const data = await apiFetch<{ members: MemberOption[]; inviteCode: string }>(`/admin/users`);
-  return data.members;
-}
-
-function billVariant(status: string) {
-  if (status === "paid") return "success" as const;
-  if (status === "cancelled" || status === "overdue") return "danger" as const;
-  if (status === "partially_paid") return "warning" as const;
-  return "info" as const;
-}
+type Tab = "reports" | "charts";
+type ChartPoint = { period: string; billed: number; collected: number; outstanding: number; count?: number };
+type ChartsData = {
+  points: ChartPoint[];
+  totals: { billed: number; collected: number; outstanding: number };
+  positive: number;
+  negative: number;
+  incoming: number;
+  outgoing: number;
+};
 
 function formatPercent(value: number) {
   return `${value.toFixed(2)}%`;
 }
 
 function downloadCSV(filename: string, headers: string[], rows: string[][]) {
-  const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
+  const csv = [headers.join(","), ...rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))].join("\n");
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const link = document.createElement("a");
   link.href = URL.createObjectURL(blob);
@@ -102,407 +52,392 @@ function downloadCSV(filename: string, headers: string[], rows: string[][]) {
   URL.revokeObjectURL(link.href);
 }
 
+function formatPeriod(period: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(period);
+  if (!match) return period;
+  const month = Number(match[2]);
+  const names = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[month - 1] || match[2]} ${match[1]}`;
+}
+
+async function fetchCollectionReport(): Promise<CollectionReport> {
+  return apiFetch<CollectionReport>(`/admin/reports/collection`);
+}
+async function fetchAgingReport(): Promise<AgingBucket[]> {
+  const data = await apiFetch<{ buckets: AgingBucket[] }>(`/admin/reports/aging`);
+  return data.buckets ?? [];
+}
+async function fetchMemberOutstanding(): Promise<MemberOutstanding[]> {
+  const data = await apiFetch<{ members: MemberOutstanding[] }>(`/admin/reports/member-outstanding`);
+  return data.members ?? [];
+}
+async function fetchChartsData(): Promise<ChartsData> {
+  return apiFetch<ChartsData>("/admin/charts");
+}
+
 export default function AdminReportsPage() {
   const [access, setAccess] = useState<"loading" | "allowed" | "denied">("loading");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [tab, setTab] = useState<Tab>("reports");
+
+  useEffect(() => {
+    const t = new URLSearchParams(window.location.search).get("tab");
+    if (t === "charts" || t === "reports") setTab(t);
+  }, []);
 
   const [collectionReport, setCollectionReport] = useState<CollectionReport | null>(null);
   const [agingReport, setAgingReport] = useState<AgingBucket[]>([]);
   const [memberOutstanding, setMemberOutstanding] = useState<MemberOutstanding[]>([]);
-  const [members, setMembers] = useState<MemberOption[]>([]);
-  const [societyId, setSocietyId] = useState("");
+  const [charts, setCharts] = useState<ChartsData | null>(null);
+  const [chartsLoading, setChartsLoading] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-
     async function checkAccess() {
       try {
         const data = await apiFetch<ProfileResponse>("/users/profile");
         const role = data.profile.activeSociety?.role;
-        const societyIdFromProfile = data.profile.activeSociety?._id;
-
-        if (!cancelled) {
-          if (role === "owner" || role === "admin") {
-            setAccess("allowed");
-            if (societyIdFromProfile) setSocietyId(societyIdFromProfile);
-          } else {
-            setAccess("denied");
-          }
-        }
+        if (!cancelled) setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
       } catch {
         if (!cancelled) setAccess("denied");
       }
     }
-
     checkAccess();
     return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
     if (access !== "allowed") return;
-
     let cancelled = false;
-
     async function loadReports() {
       setLoading(true);
       setError("");
-
       try {
-        const [collection, aging, membersOutstanding, membersData] = await Promise.all([
+        const [collection, aging, outstanding] = await Promise.all([
           fetchCollectionReport(),
           fetchAgingReport(),
           fetchMemberOutstanding(),
-          fetchMembers(),
         ]);
-
         if (cancelled) return;
-
         setCollectionReport(collection);
         setAgingReport(aging);
-        setMemberOutstanding(membersOutstanding);
-        setMembers(membersData);
+        setMemberOutstanding(outstanding);
       } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : "Could not load reports.");
-        }
+        if (!cancelled) setError(caught instanceof Error ? caught.message : "Could not load reports.");
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-
     loadReports();
     return () => { cancelled = true; };
-  }, [access, societyId]);
+  }, [access]);
+
+  useEffect(() => {
+    if (access !== "allowed" || tab !== "charts" || charts || chartsLoading) return;
+    let cancelled = false;
+    async function loadCharts() {
+      setChartsLoading(true);
+      try {
+        const data = await fetchChartsData();
+        if (!cancelled) setCharts(data);
+      } catch (caught) {
+        if (!cancelled) setError(caught instanceof Error ? caught.message : "Could not load chart data.");
+      } finally {
+        if (!cancelled) setChartsLoading(false);
+      }
+    }
+    loadCharts();
+    return () => { cancelled = true; };
+  }, [access, tab, charts, chartsLoading]);
 
   function handleExportCollection() {
     if (!collectionReport) return;
-    const rows = [
+    downloadCSV("collection-report.csv", ["Metric", "Value"], [
       ["Total Billed", formatINRFromPaise(collectionReport.totalBilledPaise)],
       ["Total Collected", formatINRFromPaise(collectionReport.totalCollectedPaise)],
       ["Total Outstanding", formatINRFromPaise(collectionReport.totalOutstandingPaise)],
       ["Collection Rate", formatPercent(collectionReport.collectionRate)],
-    ];
-    downloadCSV("collection-report.csv", ["Metric", "Value"], rows);
+    ]);
     setNotice("Collection report exported.");
   }
-
   function handleExportAging() {
     if (!agingReport.length) return;
-    const rows = agingReport.map(b => [b.bucket, String(b.count), formatINRFromPaise(b.amountPaise)]);
-    downloadCSV("aging-report.csv", ["Aging Bucket", "Count", "Amount"], rows);
+    downloadCSV("aging-report.csv", ["Aging Bucket", "Count", "Amount"], agingReport.map((b) => [b.bucket, String(b.count), formatINRFromPaise(b.amountPaise)]));
     setNotice("Aging report exported.");
   }
-
   function handleExportMemberOutstanding() {
     if (!memberOutstanding.length) return;
-    const rows = memberOutstanding.map(m => [
-      m.name,
-      m.email,
-      m.flat || "—",
-      formatINRFromPaise(m.totalOutstandingPaise),
-      String(m.overdueCount),
-      m.oldestDueDate ? formatDate(m.oldestDueDate) : "—",
-    ]);
-    downloadCSV("member-outstanding-report.csv", ["Name", "Email", "Flat", "Total Outstanding", "Overdue Count", "Oldest Due Date"], rows);
+    downloadCSV("member-outstanding-report.csv", ["Name", "Email", "Flat", "Total Outstanding", "Overdue Count", "Oldest Due Date"], memberOutstanding.map((m) => [m.name, m.email, m.flat || "-", formatINRFromPaise(m.totalOutstandingPaise), String(m.overdueCount), m.oldestDueDate ? formatDate(m.oldestDueDate) : "-"]));
     setNotice("Member outstanding report exported.");
   }
 
-  if (access === "loading") {
+  if (access === "loading" || (access === "allowed" && loading)) {
     return (
       <AppShell>
-        <PageHeader
-          eyebrow="Financial reports"
-          title="Reports"
-          description="Loading..."
-        />
-        <div className="space-y-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="h-12 animate-pulse rounded-lg bg-muted/70" />
-          ))}
-        </div>
+        <PageHeader eyebrow="Financial reports" title="Reports & Charts" description="Loading..." />
+        <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />)}</div>
+      </AppShell>
+    );
+  }
+  if (access === "denied") {
+    return (
+      <AppShell>
+        <PageHeader eyebrow="Financial reports" title="Reports & Charts" description="Only society owners and admins can access financial reports." />
+        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card"><p className="text-sm text-foreground">You do not have access to this panel.</p></div>
       </AppShell>
     );
   }
 
-  if (access === "denied") {
-    return (
-      <AppShell>
-        <PageHeader
-          eyebrow="Financial reports"
-          title="Reports"
-          description="Only society owners and admins can access financial reports."
-        />
-        <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
-          <p className="text-sm text-foreground">You do not have access to this panel.</p>
-        </div>
-      </AppShell>
-    );
-  }
+  const chartPoints = charts?.points ?? [];
+  const maxBilled = Math.max(0, ...chartPoints.map((p) => p.billed), (charts?.totals.billed ?? 0) / (chartPoints.length || 1));
+  const maxCollected = Math.max(0, ...chartPoints.map((p) => p.collected), (charts?.totals.collected ?? 0) / (chartPoints.length || 1));
+  const maxOutstanding = Math.max(0, ...chartPoints.map((p) => p.outstanding), (charts?.totals.outstanding ?? 0) / (chartPoints.length || 1));
 
   return (
     <AppShell>
       <div className="w-full space-y-6 lg:space-y-8">
         <PageHeader
           eyebrow="Financial reports"
-          title="Reports"
-          description="Collection efficiency, aging analysis, and member-wise outstanding summaries."
+          title="Reports & Charts"
+          description="Collection efficiency, aging analysis, member dues, and period-wise financial charts in one place."
           action={
-            <div className="flex items-center gap-2">
-              {collectionReport && (
-                <button
-                  type="button"
-                  onClick={handleExportCollection}
-                  className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Collection
+            <div className="flex flex-wrap items-center gap-2">
+              {tab === "reports" && collectionReport && (
+                <button type="button" onClick={handleExportCollection} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 sm:px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                  <Download className="h-3.5 w-3.5" /><span className="hidden sm:inline">Export </span>Collection
                 </button>
               )}
-              {agingReport.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportAging}
-                  className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Aging
+              {tab === "reports" && agingReport.length > 0 && (
+                <button type="button" onClick={handleExportAging} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 sm:px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                  <Download className="h-3.5 w-3.5" /><span className="hidden sm:inline">Export </span>Aging
                 </button>
               )}
-              {memberOutstanding.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportMemberOutstanding}
-                  className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export Members
+              {tab === "reports" && memberOutstanding.length > 0 && (
+                <button type="button" onClick={handleExportMemberOutstanding} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3 sm:px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                  <Download className="h-3.5 w-3.5" /><span className="hidden sm:inline">Export </span>Members
                 </button>
               )}
             </div>
           }
         />
 
-        {error && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/[0.06] px-4 py-3 text-sm text-destructive">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
+        <div className="inline-flex w-full rounded-xl border border-border/80 bg-muted/30 p-1 sm:w-auto">
+          {([
+            { key: "reports", label: "Reports" },
+            { key: "charts", label: "Charts" },
+          ] as const).map((item) => (
+            <button key={item.key} type="button" onClick={() => setTab(item.key)} className={`flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors sm:flex-none ${tab === item.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}>
+              {item.label}
+            </button>
+          ))}
+        </div>
 
-        {notice && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-emerald/20 bg-emerald/[0.07] px-4 py-3 text-sm text-emerald">
-            <TrendingUp className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{notice}</span>
-          </div>
-        )}
+        {error && <div className="flex items-start gap-2.5 rounded-xl border border-destructive/20 bg-destructive/[0.06] px-4 py-3 text-sm text-destructive"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /><span>{error}</span></div>}
+        {notice && tab === "reports" && <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.07] px-4 py-3 text-sm text-emerald-700 dark:text-emerald-400"><TrendingUp className="mt-0.5 h-4 w-4 shrink-0" /><span>{notice}</span></div>}
 
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {collectionReport && (
-            <>
-              <StatCard
-                label="Total Billed"
-                value={formatINRFromPaise(collectionReport.totalBilledPaise)}
-                icon={<DollarSign className="h-5 w-5 text-blue-500" />}
-              />
-              <StatCard
-                label="Total Collected"
-                value={formatINRFromPaise(collectionReport.totalCollectedPaise)}
-                tone="success"
-                icon={<DollarSign className="h-5 w-5 text-emerald-500" />}
-              />
-              <StatCard
-                label="Total Outstanding"
-                value={formatINRFromPaise(collectionReport.totalOutstandingPaise)}
-                tone="warning"
-                icon={<DollarSign className="h-5 w-5 text-destructive" />}
-              />
-              <StatCard
-                label="Collection Rate"
-                value={formatPercent(collectionReport.collectionRate)}
-                icon={<TrendingUp className="h-5 w-5 text-emerald-500" />}
-              />
-            </>
-          )}
-        </section>
-
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-border/80 bg-card shadow-card">
-            <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <TrendingUp className="h-4 w-4 text-primary" />
-                <h2 className="text-sm font-medium text-foreground">Collection Efficiency</h2>
-              </div>
+        {tab === "reports" && (
+          <>
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
               {collectionReport && (
-                <button
-                  type="button"
-                  onClick={handleExportCollection}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export CSV
-                </button>
+                <>
+                  <StatCard label="Total Billed" value={formatINRFromPaise(collectionReport.totalBilledPaise)} icon={<DollarSign className="h-5 w-5 text-blue-500" />} />
+                  <StatCard label="Total Collected" value={formatINRFromPaise(collectionReport.totalCollectedPaise)} icon={<TrendingUp className="h-5 w-5 text-emerald-500" />} />
+                  <StatCard label="Total Outstanding" value={formatINRFromPaise(collectionReport.totalOutstandingPaise)} icon={<AlertTriangle className="h-5 w-5 text-amber-500" />} />
+                  <StatCard label="Collection Rate" value={formatPercent(collectionReport.collectionRate)} icon={<CreditCard className="h-5 w-5 text-violet-500" />} />
+                </>
               )}
-            </div>
-            <div className="p-5 space-y-4">
-              {collectionReport ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5">
-                    <p className="text-[11px] text-muted-foreground">Total Billed</p>
-                    <p className="mt-1 text-lg font-semibold text-foreground tabular-nums">{formatINRFromPaise(collectionReport.totalBilledPaise)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5">
-                    <p className="text-[11px] text-muted-foreground">Total Collected</p>
-                    <p className="mt-1 text-lg font-semibold text-emerald-500 tabular-nums">{formatINRFromPaise(collectionReport.totalCollectedPaise)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5">
-                    <p className="text-[11px] text-muted-foreground">Total Outstanding</p>
-                    <p className="mt-1 text-lg font-semibold text-destructive tabular-nums">{formatINRFromPaise(collectionReport.totalOutstandingPaise)}</p>
-                  </div>
-                  <div className="rounded-xl border border-border/70 bg-muted/30 p-3.5">
-                    <p className="text-[11px] text-muted-foreground">Collection Rate</p>
-                    <p className="mt-1 text-lg font-semibold text-emerald-500 tabular-nums">{formatPercent(collectionReport.collectionRate)}</p>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground text-center py-8">No data available</p>
-              )}
-            </div>
-          </section>
+            </section>
 
-          <section className="rounded-2xl border border-border/80 bg-card shadow-card">
-            <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
-                <h2 className="text-sm font-medium text-foreground">Aging Analysis</h2>
-              </div>
-              {agingReport.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportAging}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export CSV
-                </button>
-              )}
-            </div>
-            <div className="p-5">
-              {agingReport.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                        <th className="px-5 py-3">Aging Bucket</th>
-                        <th className="px-5 py-3 text-right">Count</th>
-                        <th className="px-5 py-3 text-right">Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/60 text-[13px]">
-                      {agingReport.map((bucket, idx) => (
-                        <tr key={idx} className="transition-colors hover:bg-muted/25">
-                          <td className="px-5 py-3.5 font-medium text-foreground">{bucket.bucket}</td>
-                          <td className="px-5 py-3.5 text-right text-muted-foreground">{bucket.count}</td>
-                          <td className="px-5 py-3.5 text-right font-medium text-foreground tabular-nums">{formatINRFromPaise(bucket.amountPaise)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <div className="grid gap-5 xl:grid-cols-2">
+              <section className="rounded-2xl border border-border/80 bg-card shadow-card">
+                <div className="border-b border-border/70 px-5 py-4">
+                  <h2 className="text-sm font-medium text-foreground">Aging Analysis</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Outstanding amounts by overdue period.</p>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground text-center py-8">No aging data available</p>
-              )}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-border/80 bg-card shadow-card lg:col-span-2">
-            <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <CreditCard className="h-4 w-4 text-primary" />
-                <h2 className="text-sm font-medium text-foreground">Member Outstanding</h2>
-              </div>
-              {memberOutstanding.length > 0 && (
-                <button
-                  type="button"
-                  onClick={handleExportMemberOutstanding}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-[9px] border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Export CSV
-                </button>
-              )}
-            </div>
-            <div className="p-5">
-              {memberOutstanding.length > 0 ? (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
-                        <th className="px-5 py-3">Member</th>
-                        <th className="px-5 py-3">Flat</th>
-                        <th className="px-5 py-3 text-right">Total Outstanding</th>
-                        <th className="px-5 py-3 text-right">Overdue Bills</th>
-                        <th className="px-5 py-3">Oldest Due</th>
-                      </tr>
-                    </thead>
+                  {agingReport.length === 0 ? <div className="px-5 py-8 text-sm text-muted-foreground">No aging data available.</div> : (
+                    <table className="w-full min-w-[320px] text-left">
+                      <thead><tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground"><th className="px-5 py-3">Bucket</th><th className="px-5 py-3 text-right">Count</th><th className="px-5 py-3 text-right">Amount</th></tr></thead>
+                      <tbody className="divide-y divide-border/60 text-[13px]">
+                        {agingReport.map((bucket) => (
+                          <tr key={bucket.bucket} className="transition-colors hover:bg-muted/25">
+                            <td className="px-5 py-3.5 font-medium text-foreground">{bucket.bucket}</td>
+                            <td className="px-5 py-3.5 text-right text-muted-foreground tabular-nums">{bucket.count}</td>
+                            <td className="px-5 py-3.5 text-right font-medium text-foreground tabular-nums">{formatINRFromPaise(bucket.amountPaise)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-border/80 bg-card shadow-card">
+                <div className="border-b border-border/70 px-5 py-4">
+                  <h2 className="text-sm font-medium text-foreground">Collection Summary</h2>
+                  <p className="mt-0.5 text-xs text-muted-foreground">Billed vs collected for the active society.</p>
+                </div>
+                <div className="space-y-4 px-5 py-5">
+                  {collectionReport ? (
+                    <>
+                      <MeterRow label="Collected" value={collectionReport.totalCollectedPaise} max={Math.max(collectionReport.totalBilledPaise, 1)} color="bg-emerald-500" />
+                      <MeterRow label="Outstanding" value={collectionReport.totalOutstandingPaise} max={Math.max(collectionReport.totalBilledPaise, 1)} color="bg-amber-500" />
+                      <div className="rounded-xl bg-muted/30 px-4 py-3 text-sm"><div className="flex items-center justify-between gap-3"><span className="text-muted-foreground">Collection rate</span><span className="font-semibold text-foreground">{formatPercent(collectionReport.collectionRate)}</span></div></div>
+                    </>
+                  ) : <p className="text-sm text-muted-foreground">No collection data available.</p>}
+                </div>
+              </section>
+            </div>
+
+            <section className="rounded-2xl border border-border/80 bg-card shadow-card">
+              <div className="border-b border-border/70 px-5 py-4">
+                <h2 className="text-sm font-medium text-foreground">Member-wise Outstanding</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">Members with pending dues, sorted by amount.</p>
+              </div>
+              <div className="overflow-x-auto">
+                {memberOutstanding.length === 0 ? <div className="px-5 py-8 text-sm text-muted-foreground">No outstanding dues. All members are up to date.</div> : (
+                  <table className="w-full min-w-[720px] text-left">
+                    <thead><tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground"><th className="px-5 py-3">Name</th><th className="px-5 py-3">Flat</th><th className="px-5 py-3 text-right">Outstanding</th><th className="px-5 py-3 text-right">Overdue</th><th className="px-5 py-3">Oldest Due</th></tr></thead>
                     <tbody className="divide-y divide-border/60 text-[13px]">
-                      {memberOutstanding.map((member, idx) => (
-                        <tr key={idx} className="transition-colors hover:bg-muted/25">
-                          <td className="px-5 py-3.5">
-                            <p className="font-medium text-foreground">{member.name}</p>
-                            <p className="text-[11px] text-muted-foreground">{member.email}</p>
-                          </td>
+                      {memberOutstanding.map((member) => (
+                        <tr key={member._id} className="transition-colors hover:bg-muted/25">
+                          <td className="px-5 py-3.5"><p className="font-medium text-foreground">{member.name}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{member.email}</p></td>
                           <td className="px-5 py-3.5 text-muted-foreground">{member.flat || "—"}</td>
                           <td className="px-5 py-3.5 text-right font-medium text-foreground tabular-nums">{formatINRFromPaise(member.totalOutstandingPaise)}</td>
-                          <td className="px-5 py-3.5 text-right">
-                            {member.overdueCount > 0 ? (
-                              <StatusBadge variant="danger" size="sm">{member.overdueCount}</StatusBadge>
-                            ) : (
-                              <span className="text-muted-foreground">0</span>
-                            )}
-                          </td>
+                          <td className="px-5 py-3.5 text-right">{member.overdueCount > 0 ? <StatusBadge variant="danger">{member.overdueCount} overdue</StatusBadge> : <span className="text-muted-foreground">—</span>}</td>
                           <td className="px-5 py-3.5 text-muted-foreground">{member.oldestDueDate ? formatDate(member.oldestDueDate) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+
+        {tab === "charts" && (
+          <>
+            {chartsLoading && !charts ? (
+              <div className="space-y-2">{Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />)}</div>
+            ) : charts ? (
+              <>
+                <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  <StatCard label="Total Incoming" value={formatINRFromPaise(charts.incoming)} icon={<DollarSign className="h-5 w-5 text-blue-500" />} />
+                  <StatCard label="Total Outgoing" value={formatINRFromPaise(charts.outgoing)} icon={<TrendingUp className="h-5 w-5 text-indigo-500" />} />
+                  <StatCard label="Total Positive" value={formatINRFromPaise(charts.positive)} icon={<TrendingUp className="h-5 w-5 text-emerald-500" />} />
+                  <StatCard label="Total Negative" value={formatINRFromPaise(charts.negative)} icon={<AlertTriangle className="h-5 w-5 text-red-500" />} />
+                </section>
+
+                <div className="grid gap-5 xl:grid-cols-2">
+                  <ChartBars title="Billed (Incoming)" subtitle="Amount billed per period" points={chartPoints} valueKey="billed" color="#3b82f6" maxValue={maxBilled} />
+                  <ChartBars title="Collected (Positive)" subtitle="Amount collected per period" points={chartPoints} valueKey="collected" color="#10b981" maxValue={maxCollected} />
+                  <ChartBars title="Outstanding (Negative)" subtitle="Outstanding amount per period" points={chartPoints} valueKey="outstanding" color="#ef4444" maxValue={maxOutstanding} />
+                  <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6">
+                    <div className="border-b border-border/70 pb-4">
+                      <h2 className="text-sm font-medium text-foreground">Totals</h2>
+                      <p className="mt-0.5 text-xs text-muted-foreground">Overall society totals across periods.</p>
+                    </div>
+                    <div className="mt-4 space-y-4">
+                      <MeterRow label="Billed" value={charts.totals.billed} max={Math.max(charts.totals.billed, 1)} color="bg-blue-500" />
+                      <MeterRow label="Collected" value={charts.totals.collected} max={Math.max(charts.totals.billed, 1)} color="bg-emerald-500" />
+                      <MeterRow label="Outstanding" value={charts.totals.outstanding} max={Math.max(charts.totals.billed, 1)} color="bg-red-500" />
+                    </div>
+                  </section>
                 </div>
-              ) : (
-                <p className="text-sm text-muted-foreground text-center py-8">No member outstanding data available</p>
-              )}
-            </div>
-          </section>
-        </div>
+
+                <section className="rounded-2xl border border-border/80 bg-card shadow-card">
+                  <div className="border-b border-border/70 px-5 py-4">
+                    <h2 className="text-sm font-medium text-foreground">Billing Period Summary</h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">Period-wise billed, collected, and outstanding amounts.</p>
+                  </div>
+                  <div className="overflow-x-auto">
+                    {chartPoints.length === 0 ? <div className="px-5 py-8 text-sm text-muted-foreground">No chart data available.</div> : (
+                      <table className="w-full min-w-[640px] text-left">
+                        <thead><tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground"><th className="px-5 py-3">Period</th><th className="px-5 py-3 text-right">Billed</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Outstanding</th><th className="px-5 py-3 text-right">Bills</th></tr></thead>
+                        <tbody className="divide-y divide-border/60 text-[13px]">
+                          {chartPoints.map((point) => (
+                            <tr key={point.period} className="transition-colors hover:bg-muted/25">
+                              <td className="px-5 py-3.5 font-medium text-foreground">{formatPeriod(point.period)}</td>
+                              <td className="px-5 py-3.5 text-right tabular-nums text-foreground">{formatINRFromPaise(point.billed)}</td>
+                              <td className="px-5 py-3.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{formatINRFromPaise(point.collected)}</td>
+                              <td className="px-5 py-3.5 text-right tabular-nums text-red-600 dark:text-red-400">{formatINRFromPaise(point.outstanding)}</td>
+                              <td className="px-5 py-3.5 text-right tabular-nums text-muted-foreground">{point.count ?? "—"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </section>
+              </>
+            ) : <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card text-sm text-muted-foreground">No chart data available.</div>}
+          </>
+        )}
       </div>
     </AppShell>
   );
 }
 
-function StatCard({
-  label,
-  value,
-  tone = "default",
-  icon,
-}: {
-  label: string;
-  value: string;
-  tone?: "default" | "success" | "warning";
-  icon: React.ReactNode;
-}) {
-  const dotClasses = {
-    default: "bg-muted-foreground/40",
-    success: "bg-emerald",
-    warning: "bg-amber",
-  }[tone];
-
+function StatCard({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card">
-      <div className="flex items-center gap-2">
-        <span className={`h-1.5 w-1.5 rounded-full ${dotClasses}`} />
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+    <div className="rounded-2xl border border-border/80 bg-card p-4 shadow-card sm:p-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-muted-foreground">{label}</p>
+          <p className="mt-2 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">{value}</p>
+        </div>
+        <div className="rounded-xl bg-muted/40 p-2.5 shrink-0">{icon}</div>
       </div>
-      <p className="mt-2.5 text-[23px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">{value}</p>
     </div>
+  );
+}
+
+function MeterRow({ label, value, max, color }: { label: string; value: number; max: number; color: string }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-3 text-xs">
+        <span className="text-muted-foreground">{label}</span>
+        <span className="font-medium text-foreground tabular-nums">{formatINRFromPaise(value)}</span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${pct}%` }} />
+      </div>
+    </div>
+  );
+}
+
+function ChartBars({ title, subtitle, points, valueKey, color, maxValue }: { title: string; subtitle: string; points: ChartPoint[]; valueKey: "billed" | "collected" | "outstanding"; color: string; maxValue: number; }) {
+  const width = Math.max(320, points.length * 56 + 120);
+  const rowH = 28;
+  const height = Math.max(120, points.length * rowH + 24);
+  return (
+    <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6">
+      <div className="border-b border-border/70 pb-4">
+        <h2 className="text-sm font-medium text-foreground">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">{subtitle}</p>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        {points.length === 0 ? <p className="text-sm text-muted-foreground">No period data.</p> : (
+          <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="block min-w-full">
+            {points.map((point, index) => {
+              const value = Number(point[valueKey] ?? 0);
+              const barWidth = maxValue > 0 ? (value / maxValue) * (width - 180) : 0;
+              const y = index * rowH + 8;
+              return (
+                <g key={point.period} transform={`translate(90, ${y})`}>
+                  <text x={-8} y={14} textAnchor="end" fontSize="11" fill="currentColor" className="fill-muted-foreground">{formatPeriod(point.period)}</text>
+                  <rect x={0} y={2} width={Math.max(barWidth, value > 0 ? 4 : 0)} height={14} rx={4} fill={color} opacity="0.85" />
+                  <text x={Math.max(barWidth, 0) + 8} y={14} fontSize="10" fill="currentColor" className="fill-muted-foreground">{formatINRFromPaise(value)}</text>
+                </g>
+              );
+            })}
+          </svg>
+        )}
+      </div>
+    </section>
   );
 }

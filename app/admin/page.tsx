@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowRight,
   Bell,
+  BarChart2,
   CheckCircle2,
   FileText,
   LayoutGrid,
@@ -78,14 +79,67 @@ interface AdminSummary {
 interface AdminSummaryResponse {
   summary: AdminSummary;
 }
+interface AdminSummaryResponse {
+  summary: AdminSummary;
+}
+
+interface ChartPoint {
+  period: string;
+  billed: number;
+  collected: number;
+  outstanding: number;
+  count?: number;
+}
+
+interface ChartsData {
+  points: ChartPoint[];
+  totals: { billed: number; collected: number; outstanding: number };
+  positive: number;
+  negative: number;
+  incoming: number;
+  outgoing: number;
+}
+
+interface CollectionReport {
+  totalBilledPaise: number;
+  totalCollectedPaise: number;
+  totalOutstandingPaise: number;
+  collectionRate: number;
+}
+
+interface MemberOutstanding {
+  _id: string;
+  name: string;
+  email?: string;
+  flat: string;
+  totalOutstandingPaise: number;
+  overdueCount?: number;
+  oldestDueDate?: string | null;
+}
+
+interface AgingBucket {
+  bucket: string;
+  amountPaise: number;
+  count: number;
+}
+
 type MembershipRole = "admin" | "resident";
-type TabKey = "overview" | "members" | "maintenance" | "bills" | "logs";
+type TabKey =
+  | "overview"
+  | "members"
+  | "maintenance"
+  | "bills"
+  | "reports"
+  | "charts"
+  | "logs";
 
 const TABS: { key: TabKey; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { key: "overview", label: "Overview", icon: LayoutGrid },
   { key: "members", label: "Members", icon: Users },
   { key: "maintenance", label: "Maintenance", icon: FileText },
   { key: "bills", label: "Bills", icon: TrendingUp },
+  { key: "reports", label: "Reports", icon: FileText },
+  { key: "charts", label: "Charts", icon: BarChart2 },
   { key: "logs", label: "Audit & Notifications", icon: Bell },
 ];
 
@@ -107,6 +161,41 @@ async function fetchAdminData() {
   };
 }
 
+async function fetchAdminCharts(): Promise<ChartsData | null> {
+  try {
+    return await apiFetch<ChartsData>("/admin/charts");
+  } catch {
+    return null;
+  }
+}
+
+async function fetchAdminReports(): Promise<{
+  collection: CollectionReport | null;
+  memberOutstanding: MemberOutstanding[];
+  aging: AgingBucket[];
+}> {
+  const [collectionRes, memberOutstandingRes, agingRes] = await Promise.all([
+    apiFetch<{ success?: boolean; totalBilledPaise?: number; totalCollectedPaise?: number; totalOutstandingPaise?: number; collectionRate?: number }>("/admin/reports/collection").catch(() => null),
+    apiFetch<{ members?: MemberOutstanding[] }>("/admin/reports/member-outstanding").catch(() => null),
+    apiFetch<{ buckets?: AgingBucket[] }>("/admin/reports/aging").catch(() => null),
+  ]);
+
+  const collection = collectionRes
+    ? {
+        totalBilledPaise: Number(collectionRes.totalBilledPaise ?? 0),
+        totalCollectedPaise: Number(collectionRes.totalCollectedPaise ?? 0),
+        totalOutstandingPaise: Number(collectionRes.totalOutstandingPaise ?? 0),
+        collectionRate: Number(collectionRes.collectionRate ?? 0),
+      }
+    : null;
+
+  return {
+    collection,
+    memberOutstanding: Array.isArray(memberOutstandingRes?.members) ? memberOutstandingRes!.members : [],
+    aging: Array.isArray(agingRes?.buckets) ? agingRes!.buckets : [],
+  };
+}
+
 export default function AdminPage() {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [members, setMembers] = useState<AdminMember[]>([]);
@@ -119,6 +208,12 @@ export default function AdminPage() {
   const [notice, setNotice] = useState("");
   const [access, setAccess] = useState<"loading" | "allowed" | "denied">("loading");
   const [auditRefresh, setAuditRefresh] = useState(0);
+  const [charts, setCharts] = useState<ChartsData | null>(null);
+  const [reports, setReports] = useState<{
+    collection: CollectionReport | null;
+    memberOutstanding: MemberOutstanding[];
+    aging: AgingBucket[];
+  } | null>(null);
 
   const [lookupEmail, setLookupEmail] = useState("");
   const [lookupUser, setLookupUser] = useState<LookupUser | null>(null);
@@ -154,12 +249,18 @@ export default function AdminPage() {
     (async () => {
       if (access !== "allowed") return;
       try {
-        const data = await fetchAdminData();
+        const [data, chartsData, reportsData] = await Promise.all([
+          fetchAdminData(),
+          fetchAdminCharts(),
+          fetchAdminReports(),
+        ]);
         if (cancelled) return;
         setMembers(data.members);
         setInviteCode(data.inviteCode);
         setMaintenance(data.maintenance);
         setSummary(data.summary);
+        setCharts(chartsData);
+        setReports(reportsData);
       } catch (caught) {
         if (!cancelled) setError(caught instanceof Error ? caught.message : "Could not load admin data.");
       } finally {
@@ -174,11 +275,17 @@ export default function AdminPage() {
   async function refresh() {
     setRefreshing(true);
     try {
-      const data = await fetchAdminData();
+      const [data, chartsData, reportsData] = await Promise.all([
+        fetchAdminData(),
+        fetchAdminCharts(),
+        fetchAdminReports(),
+      ]);
       setMembers(data.members);
       setInviteCode(data.inviteCode);
       setMaintenance(data.maintenance);
       setSummary(data.summary);
+      setCharts(chartsData);
+      setReports(reportsData);
       setAuditRefresh((c) => c + 1);
       setError("");
     } catch (caught) {
@@ -396,7 +503,7 @@ export default function AdminPage() {
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <QuickAction label="Generate / manage bills" desc="Create bills, edit, see totals" onClick={() => setActiveTab("bills")} icon={<TrendingUp className="h-4 w-4" />} />
                 <QuickAction label="Members & roles" desc="Promote admin (1 at a time), remove" onClick={() => setActiveTab("members")} icon={<Users className="h-4 w-4" />} />
-                <QuickAction label="Reports & charts" desc="Detailed period charts" href="/admin/charts" icon={<LayoutGrid className="h-4 w-4" />} />
+                <QuickAction label="Reports & charts" desc="Reports and charts in one place" href="/admin/reports" icon={<LayoutGrid className="h-4 w-4" />} />
                 <QuickAction label="Audit & notifications" desc="See who changed what" onClick={() => setActiveTab("logs")} icon={<Bell className="h-4 w-4" />} />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
@@ -497,6 +604,174 @@ export default function AdminPage() {
         )}
 
         {activeTab === "bills" && <BillingPanel members={members} onRefresh={refresh} />}
+
+        {activeTab === "reports" && (
+          <section className="grid gap-5 lg:grid-cols-12">
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card lg:col-span-4">
+              <h2 className="text-sm font-medium text-foreground">Collection summary</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Billed vs collected vs outstanding across periods.</p>
+              <div className="mt-4 space-y-3">
+                {reports ? (
+                  <>
+                    <div className="flex items-center justify-between py-2 border-b border-border/60">
+                      <span className="text-xs text-muted-foreground">Total billed</span>
+                      <span className="text-xs font-semibold tabular-nums text-foreground">
+                        {formatINRFromPaise(reports.collection?.totalBilledPaise ?? 0)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between py-2 border-b border-border/60">
+                      <span className="text-xs text-muted-foreground">Total collected</span>
+                      <span className="text-xs font-semibold tabular-nums text-emerald-600">
+                        {formatINRFromPaise(reports.collection?.totalCollectedPaise ?? 0)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between py-2">
+                      <span className="text-xs text-muted-foreground">Total outstanding</span>
+                      <span className="text-xs font-semibold tabular-nums text-amber-600">
+                        {formatINRFromPaise(reports.collection?.totalOutstandingPaise ?? 0)}
+                      </span>
+                    </div>
+                    <div className="mt-2 w-full bg-muted rounded-[8px] h-2">
+                      <div
+                        className="h-full bg-emerald-600 rounded-[8px]"
+                        style={{
+                          width:
+                            reports.collection?.collectionRate ?? 0 > 0
+                              ? Math.min(100, reports.collection?.collectionRate ?? 0)
+                              : 0,
+                        }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      Collection rate: {reports.collection ? `${reports.collection.collectionRate.toFixed(2)}%` : "—"}
+                    </p>
+                  </>
+                ) : (
+                  <div className="h-12 animate-pulse rounded-lg bg-muted/70" />
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card lg:col-span-4">
+              <h2 className="text-sm font-medium text-foreground">Member-wise outstanding</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Members with pending dues.</p>
+              <div className="mt-4 max-h-64 overflow-auto rounded-xl border border-border/70">
+                <table className="w-full text-left text-[12px]">
+                  <thead>
+                    <tr className="bg-muted/30 text-[10px] font-medium text-muted-foreground">
+                      <th className="px-3 py-2">Member</th><th className="px-3 py-2 text-right">Outstanding</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/60">
+                    {(reports?.memberOutstanding ?? []).slice(0, 8).map((m) => (
+                      <tr key={m._id} className="hover:bg-muted/25">
+                        <td className="px-3 py-2 font-medium text-foreground truncate max-w-[140px]">
+                          <span className="block truncate">{m.name}</span>
+                          {m.flat ? <span className="block text-[10px] text-muted-foreground">{m.flat}</span> : null}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-foreground">{formatINRFromPaise(m.totalOutstandingPaise)}</td>
+                      </tr>
+                    ))}
+                    {(reports?.memberOutstanding?.length ?? 0) === 0 && (
+                      <tr><td colSpan={2} className="px-3 py-4 text-center text-xs text-muted-foreground">No outstanding dues.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card lg:col-span-4">
+              <h2 className="text-sm font-medium text-foreground">Aging analysis</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Outstanding by age bucket.</p>
+              <div className="mt-4 space-y-2">
+                {(reports?.aging ?? []).map((b) => (
+                  <div key={b.bucket} className="flex items-center justify-between gap-3 text-xs">
+                    <span className="min-w-[92px] text-muted-foreground">{b.bucket}</span>
+                    <div className="flex-1 h-1.5 bg-muted/50 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-amber-500 rounded-full"
+                        style={{
+                          width: `${Math.min(
+                            100,
+                            (b.amountPaise / Math.max(1, ...((reports?.aging ?? []).map((x) => x.amountPaise)))) * 100
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-right tabular-nums font-medium text-foreground whitespace-nowrap">{formatINRFromPaise(b.amountPaise)} ({b.count})</span>
+                  </div>
+                ))}
+                {(reports?.aging?.length ?? 0) === 0 && (
+                  <p className="text-xs text-muted-foreground">No aging data.</p>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {activeTab === "charts" && (
+          <section className="grid gap-5 lg:grid-cols-12">
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card lg:col-span-7">
+              <h2 className="text-sm font-medium text-foreground">Billing &amp; collection trend</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Billed, collected and outstanding by period.</p>
+              <div className="mt-4 h-72 w-full flex items-end gap-2 px-2 border-b border-border/70 pb-2">
+                {(charts?.points ?? []).map((p) => {
+                  const max = Math.max(
+                    1,
+                    ...(charts?.points.map((x) => Math.max(x.billed, x.collected, x.outstanding)) ?? [0])
+                  );
+                  const billedH = Math.max(6, (p.billed / max) * 180);
+                  const collectedH = Math.max(6, (p.collected / max) * 180);
+                  const outstandingH = Math.max(6, (p.outstanding / max) * 180);
+                  return (
+                    <div key={p.period} className="flex flex-col items-center gap-1 w-20">
+                      <div className="flex h-full gap-1">
+                        <div className="h-[180px] w-5 flex flex-col justify-end rounded-t-[6px] bg-blue-500/40">
+                          <div className="h-0 w-full bg-blue-500 transition-all duration-500" style={{ height: `${billedH}px` }} />
+                        </div>
+                        <div className="h-[180px] w-5 flex flex-col justify-end rounded-t-[6px] bg-emerald-500/40">
+                          <div className="h-0 w-full bg-emerald-500 transition-all duration-500" style={{ height: `${collectedH}px` }} />
+                        </div>
+                        <div className="h-[180px] w-5 flex flex-col justify-end rounded-t-[6px] bg-amber-500/40">
+                          <div className="h-0 w-full bg-amber-500 transition-all duration-500" style={{ height: `${outstandingH}px` }} />
+                        </div>
+                      </div>
+                      <span className="text-[10px] text-muted-foreground truncate w-full">{p.period}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[10px] text-muted-foreground">
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-blue-500/60" /> Billed</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-emerald-500/60" /> Collected</span>
+                <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-500/60" /> Outstanding</span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-card lg:col-span-5">
+              <h2 className="text-sm font-medium text-foreground">Totals</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Aggregate across all periods.</p>
+              <div className="mt-4 space-y-3">
+                {[
+                  { label: "Total billed", value: charts?.totals.billed ?? 0 },
+                  { label: "Total collected", value: charts?.totals.collected ?? 0 },
+                  { label: "Total outstanding", value: charts?.totals.outstanding ?? 0 },
+                ].map((item) => (
+                  <div key={item.label} className="flex items-center justify-between py-2 border-b border-border/60 last:border-b-0">
+                    <span className="text-xs text-muted-foreground">{item.label}</span>
+                    <span className="text-xs font-semibold tabular-nums text-foreground">{formatINRFromPaise(item.value)}</span>
+                  </div>
+                ))}
+                <div className="mt-3 pt-3 border-t border-border/70">
+                  <p className="text-[10px] text-muted-foreground">Positive (collected)</p>
+                  <p className="text-xs font-semibold text-emerald-600">{formatINRFromPaise(charts?.positive ?? 0)}</p>
+                  <p className="mt-1 text-[10px] text-muted-foreground">Negative (outstanding)</p>
+                  <p className="text-xs font-semibold text-amber-600">{formatINRFromPaise(charts?.negative ?? 0)}</p>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
 
         {activeTab === "logs" && (
           <div className="space-y-5">

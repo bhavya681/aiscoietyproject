@@ -67,6 +67,21 @@ export type ConfirmationRequest = {
   maintenanceId: string;
 };
 
+export type ReportDocumentResult = {
+  reportType: string;
+  title: string;
+  filename: string;
+  downloadPath: string;
+  generatedAt: string;
+  periodLabel?: string;
+  societyName: string;
+  rowCount: number;
+  summary?: { label: string; value: string }[];
+  notes?: string | null;
+  columns?: { key: string; label: string; align?: "left" | "right" }[];
+  rowsPreview?: Record<string, string | number>[];
+};
+
 export type AssistantResult = {
   /** Plain-text summary used for conversation history. */
   message: string;
@@ -77,6 +92,8 @@ export type AssistantResult = {
   source: "rag" | "tool" | "both" | "none";
   /** Set when the assistant is waiting for the resident to confirm a payment. */
   confirmation: ConfirmationRequest | null;
+  /** Set when a downloadable report/document was generated. */
+  report?: ReportDocumentResult | null;
 };
 
 /**
@@ -170,9 +187,13 @@ You answer in two very different ways, and you must keep them separate.
 3. SOCIETY ADMIN REPORTS (totals/charts: billed, collected, outstanding)
    If the signed-in user is a society owner/admin and asks for reports/charts/collections/outstanding totals,
    call get_society_reports. If it returns FORBIDDEN, explain that only society admins can view society reports.
-   Use get_society_bills to list every bill, get_society_chart_data for financial charts (incoming/outgoing/positive/negative by period),
-   and generate_society_bill to create a mutual expense bill (sinking fund, water charges, electricity, repair fund, etc.)
-   that is not tied to any single member.
+
+4. REPORT PDF GENERATION / SHARING
+   If the user asks to generate/create/download/share a report PDF (pending maintenance, outstanding dues, resident list,
+   payment history, flat-wise statement, monthly/financial summary, payment receipt), call generate_report_pdf.
+   Use only supported report types and real system data. Never invent rows, totals, or people.
+   If the requested report is not supported by available data (e.g. complaints/notices when no module exists), explain clearly.
+   After generate_report_pdf succeeds, tell the user the report is ready and mention download/share actions are available.
 
 PAYMENTS ARE SAFE BY DESIGN:
    - You have no tool that transfers money.
@@ -217,6 +238,7 @@ type ExecutedToolCall = {
   summary: ToolCallSummary;
   toolMessage: ToolMessage;
   confirmation: ConfirmationRequest | null;
+  report: ReportDocumentResult | null;
 };
 
 /**
@@ -239,6 +261,7 @@ async function executeToolCall(
   ): ExecutedToolCall => ({
     summary,
     confirmation: null,
+    report: null,
     toolMessage: new ToolMessage({
       content: JSON.stringify(payload),
       tool_call_id: toolCallId,
@@ -288,9 +311,19 @@ async function executeToolCall(
           ? "error"
           : "success";
 
+    const report =
+      result &&
+      typeof result === "object" &&
+      (result as { success?: unknown }).success === true &&
+      (result as { report?: unknown }).report &&
+      typeof (result as { report?: unknown }).report === "object"
+        ? (((result as { report: unknown }).report) as ReportDocumentResult)
+        : null;
+
     return {
       summary: { name: toolCall.name, status },
       confirmation,
+      report,
       toolMessage: new ToolMessage({
         content: JSON.stringify(result),
         tool_call_id: toolCallId,
@@ -344,6 +377,7 @@ export async function askMaintenanceAssistant(options: {
 
   const toolCalls: ToolCallSummary[] = [];
   let confirmation: ConfirmationRequest | null = null;
+  let report: ReportDocumentResult | null = null;
   let usedTool = false;
   let answer = "";
 
@@ -370,6 +404,9 @@ export async function askMaintenanceAssistant(options: {
 
       if (executed.confirmation) {
         confirmation = executed.confirmation;
+      }
+      if (executed.report) {
+        report = executed.report;
       }
     }
   }
@@ -400,5 +437,6 @@ export async function askMaintenanceAssistant(options: {
     toolCalls,
     source,
     confirmation,
+    report,
   };
 }

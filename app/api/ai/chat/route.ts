@@ -7,6 +7,7 @@ import {
   type ChatMessage,
 } from "@/app/lib/ai/maintenanceAssistant";
 import { handlePaymentConfirmation } from "@/app/lib/ai/paymentConfirmation";
+import { handleDeleteConfirmation } from "@/app/lib/ai/deleteConfirmation";
 import { getSocietyContext } from "@/app/lib/society";
 
 const MAX_MESSAGE_LENGTH = 1_000;
@@ -109,6 +110,29 @@ export async function POST(request: NextRequest) {
 
     if (confirmation.handled) {
       return confirmation.response;
+    }
+
+    /*
+     * ------------------------------------------------------------------
+     * STEP 1b — Destructive-action confirmation (delete).
+     *
+     * A society admin/owner can ask the assistant to delete a maintenance
+     * record. The assistant proposes a pending delete action; executing it
+     * happens here only for a pending, unexpired, user-owned action and only
+     * when the requester holds an admin/owner role.
+     * ------------------------------------------------------------------
+     */
+    const deleteConfirmation = await handleDeleteConfirmation({
+      user: actingUser,
+      message: question,
+      confirmActionId:
+        typeof confirmActionId === "string" && confirmActionId
+          ? confirmActionId
+          : undefined,
+    });
+
+    if (deleteConfirmation.handled) {
+      return deleteConfirmation.response;
     }
 
     /*

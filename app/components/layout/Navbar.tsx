@@ -9,6 +9,7 @@ import type { Profile, Role } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { Logo } from "@/app/components/ui/Logo";
 import { MobileSidebar } from "./Sidebar";
+import { ModeSwitcher } from "@/app/components/ui/ModeSwitcher";
 import { cn } from "@/app/lib/utils";
 
 const PAGE_LABELS: Array<{ href: string; label: string }> = [
@@ -61,7 +62,27 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
           </Link>
         </div>
 
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <ModeSwitcher user={user} role={role} isPlatformAdmin={isPlatformAdmin} />
+          <ThemeToggle />
+        </div>
+      </header>
+
+      {/* Desktop chrome */}
+      <header className="hidden lg:flex lg:h-14 items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-6 backdrop-blur-xl">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-2">
+            <Logo size="md" className="shrink-0" />
+            <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+              {getPageLabel(pathname)}
+            </span>
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <ModeSwitcher user={user} role={role} isPlatformAdmin={isPlatformAdmin} />
+          <ThemeToggle />
+        </div>
       </header>
 
       <MobileSidebar

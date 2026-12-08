@@ -21,11 +21,11 @@ async function getActivityStats() {
   const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
   const [newSocieties, newUsers, newBills, newPayments, recentAudits] = await Promise.all([
-    Society.countDocuments({ createdAt: { $gte: oneDayAgo } }),
-    User.countDocuments({ createdAt: { $gte: oneDayAgo } }),
-    Bill.countDocuments({ createdAt: { $gte: oneDayAgo } }),
-    Payment.countDocuments({ createdAt: { $gte: oneDayAgo }, status: "success" }),
-    AuditLog.countDocuments({ createdAt: { $gte: oneDayAgo } }),
+    Society.countDocuments({ createdAt: { $gte: oneDayAgo } }).catch(() => 0),
+    User.countDocuments({ createdAt: { $gte: oneDayAgo } }).catch(() => 0),
+    Bill.countDocuments({ createdAt: { $gte: oneDayAgo } }).catch(() => 0),
+    Payment.countDocuments({ createdAt: { $gte: oneDayAgo }, status: "success" }).catch(() => 0),
+    AuditLog.countDocuments({ createdAt: { $gte: oneDayAgo } }).catch(() => 0),
   ]);
 
   return {
@@ -74,14 +74,14 @@ async function getActivityData(searchParams: URLSearchParams) {
   }> = [];
 
   const [societies, users, bills, payments, calcs, waivers, memberships, audits] = await Promise.all([
-    types.includes("society_created") ? Society.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("user_registered") ? User.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("bill_generated") ? Bill.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("payment_received") ? Payment.find({ ...dateFilter, status: "success", createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("interest_calculated") ? InterestCalculation.find({ status: "active", calculationTimestamp: dateFilter }).sort({ calculationTimestamp: -1 }).limit(100).lean() : [],
-    types.includes("waiver_approved") ? InterestWaiver.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("member_joined") ? Membership.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
-    types.includes("audit_event") ? AuditLog.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean() : [],
+    types.includes("society_created") ? Society.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("user_registered") ? User.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("bill_generated") ? Bill.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("payment_received") ? Payment.find({ ...dateFilter, status: "success", createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("interest_calculated") ? InterestCalculation.find({ status: "active", calculationTimestamp: dateFilter }).sort({ calculationTimestamp: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("waiver_approved") ? InterestWaiver.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("member_joined") ? Membership.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
+    types.includes("audit_event") ? AuditLog.find({ createdAt: dateFilter }).sort({ createdAt: -1 }).limit(100).lean().catch(() => []) : [],
   ]);
 
   const societyIds = [...new Set([
@@ -104,8 +104,8 @@ async function getActivityData(searchParams: URLSearchParams) {
   ])];
 
   const [societyMap, actorMap] = await Promise.all([
-    Society.find({ _id: { $in: societyIds } }).select("_id name slug").lean().then(s => new Map(s.map(soc => [String(soc._id), { name: soc.name, slug: soc.slug }]))),
-    User.find({ _id: { $in: actorIds } }).select("_id name email").lean().then(u => new Map(u.map(usr => [String(usr._id), { name: usr.name, email: usr.email }]))),
+    Society.find({ _id: { $in: societyIds } }).select("_id name slug").lean().catch(() => []).then(s => new Map((s || []).map(soc => [String(soc._id), { name: soc.name, slug: soc.slug }]))),
+    User.find({ _id: { $in: actorIds } }).select("_id name email").lean().catch(() => []).then(u => new Map((u || []).map(usr => [String(usr._id), { name: usr.name, email: usr.email }]))),
   ]);
 
   for (const s of societies) {
@@ -262,8 +262,14 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
   });
 
   const [stats, activityData] = await Promise.all([
-    getActivityStats(),
-    getActivityData(searchParamsObj),
+    getActivityStats().catch(() => ({
+      newSocieties: 0,
+      newUsers: 0,
+      newBills: 0,
+      newPayments: 0,
+      recentAudits: 0,
+    })),
+    getActivityData(searchParamsObj).catch(() => ({ data: [], total: 0, page: 1, limit: 25 })),
   ]);
 
   const { data, total, page, limit } = activityData;

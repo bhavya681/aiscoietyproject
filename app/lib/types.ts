@@ -102,6 +102,7 @@ export type PaymentResponse = {
 
 export type ChatConfirmation = {
   id: string;
+  type: "pay" | "delete";
   amount: number;
   maintenanceId: string;
 };
@@ -111,6 +112,19 @@ export type ChatToolCall = {
   status: "success" | "error" | "unauthorized" | "unknown";
 };
 
+export type ChatReport = {
+  reportType: string;
+  title: string;
+  filename: string;
+  downloadPath: string;
+  generatedAt: string;
+  periodLabel?: string;
+  societyName: string;
+  rowCount: number;
+  summary?: { label: string; value: string }[];
+  notes?: string | null;
+};
+
 export type ChatResponse = {
   message: string;
   /** OpenUI Lang program rendered as dynamic UI by the client. */
@@ -118,6 +132,7 @@ export type ChatResponse = {
   toolCalls: ChatToolCall[];
   source: "rag" | "tool" | "both" | "none";
   confirmation: ChatConfirmation | null;
+  report?: ChatReport | null;
 };
 
 export function formatCurrency(amount: number): string {

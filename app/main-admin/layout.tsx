@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { cn } from "@/app/lib/utils";
+import { ModeSwitcher } from "@/app/components/ui/ModeSwitcher";
 
 const NAV_ITEMS = [
   { href: "/main-admin", label: "Dashboard", icon: LayoutDashboard },
@@ -134,19 +135,7 @@ export default function MainAdminLayout({
           </div>
         </nav>
 
-        <div className="border-t border-border p-3">
-          <Link
-            href="/dashboard"
-            title={collapsed ? "Normal View" : undefined}
-            className={cn(
-              "flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              collapsed && "lg:justify-center lg:px-2"
-            )}
-          >
-            <LayoutDashboard className="h-4 w-4 shrink-0" />
-            <span className={cn("truncate", collapsed && "lg:hidden")}>Normal View</span>
-          </Link>
-        </div>
+
       </aside>
 
       <div className={cn("min-h-screen transition-[padding] duration-200", collapsed ? "lg:pl-[76px]" : "lg:pl-[260px]")}>
@@ -166,14 +155,10 @@ export default function MainAdminLayout({
                 <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">{activeLabel}</h1>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/dashboard"
-                className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-              >
-                <LayoutDashboard className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Normal View</span>
-              </Link>
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="max-w-[58vw] sm:max-w-none overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <ModeSwitcher />
+              </div>
             </div>
           </div>
         </header>

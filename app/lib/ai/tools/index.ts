@@ -5,6 +5,7 @@ import { getMaintenanceHistoryTool } from "./getMaintenanceHistory";
 import { getPendingMaintenanceTool } from "./getPendingMaintenance";
 import { requestPaymentTool } from "./requestPayment";
 import { getSocietyReportsTool } from "./getSocietyReports";
+import { generateReportPdfTool } from "./generateReportPdf";
 
 export {
   getInvoiceTool,
@@ -12,6 +13,7 @@ export {
   getPendingMaintenanceTool,
   requestPaymentTool,
   getSocietyReportsTool,
+  generateReportPdfTool,
 };
 
 /**
@@ -29,6 +31,7 @@ export const ASSISTANT_TOOLS = [
   getInvoiceTool,
   requestPaymentTool,
   getSocietyReportsTool,
+  generateReportPdfTool,
 ];
 
 /**
