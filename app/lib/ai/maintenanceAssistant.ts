@@ -68,6 +68,7 @@ export type ConfirmationRequest = {
 };
 
 export type ReportDocumentResult = {
+  id?: string;
   reportType: string;
   title: string;
   filename: string;

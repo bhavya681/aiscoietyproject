@@ -2,8 +2,8 @@ import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 
 import { getToolUser } from "../toolContext";
-import { buildReportDocument } from "@/app/lib/reports/reportService";
 import { isReportType, REPORT_LABELS, REPORT_TYPES } from "@/app/lib/reports/reportRegistry";
+import { createGeneratedReport, toReportMeta } from "@/app/lib/reports/generatedReportService";
 
 const schema = z.object({
   reportType: z.enum(REPORT_TYPES).describe("Type of report to generate."),
@@ -27,31 +27,24 @@ export const generateReportPdfTool = tool(
     }
 
     try {
-      const doc = await buildReportDocument(user, input);
-      const query = new URLSearchParams();
-      query.set("reportType", doc.reportType);
-      if (input.month) query.set("month", input.month);
-      if (input.from) query.set("from", input.from);
-      if (input.to) query.set("to", input.to);
-      if (input.userId) query.set("userId", input.userId);
-      if (input.paymentId) query.set("paymentId", input.paymentId);
-      if (input.title) query.set("title", input.title);
-      if (input.limit) query.set("limit", String(input.limit));
+      const { record, doc } = await createGeneratedReport(user, input);
+      const meta = toReportMeta(record, doc);
 
       return {
         success: true as const,
-        message: `${doc.title} is ready. You can download or share the PDF.`,
+        message: `${meta.title} is ready. You can preview, download, or share the PDF.`,
         report: {
-          reportType: doc.reportType,
-          title: doc.title,
-          filename: doc.filename,
-          downloadPath: `/reports/pdf?${query.toString()}`,
-          generatedAt: doc.generatedAt,
-          periodLabel: doc.periodLabel,
-          societyName: doc.societyName,
-          rowCount: doc.rows.length,
-          summary: doc.summary ?? [],
-          notes: doc.notes ?? null,
+          id: meta.id,
+          reportType: meta.reportType,
+          title: meta.title,
+          filename: meta.fileName,
+          downloadPath: meta.downloadEndpoint,
+          generatedAt: meta.generatedAt,
+          periodLabel: meta.periodLabel,
+          societyName: meta.societyName,
+          rowCount: meta.rowCount,
+          summary: meta.summary ?? [],
+          notes: meta.notes ?? null,
           columns: doc.columns,
           rowsPreview: doc.rows.slice(0, 8),
           availableReportTypes: REPORT_TYPES.map((t) => ({ value: t, label: REPORT_LABELS[t] })),
@@ -68,7 +61,7 @@ export const generateReportPdfTool = tool(
   {
     name: "generate_report_pdf",
     description:
-      "Generate a real society report PDF from system data and return a downloadable report link. Use for requests like 'generate pending maintenance report PDF', 'resident list report', 'payment history PDF for this month', 'flat-wise maintenance statement', 'monthly financial summary'. Only use supported report types and real data; for unsupported requests (like complaints/notices when no data exists) return the tool's message.",
+      "Generate a real society report PDF from system data and return a secure downloadable report. Use for requests like 'generate pending maintenance report PDF', 'resident list report', 'payment history PDF for this month', 'flat-wise maintenance statement', 'monthly financial summary'. Only use supported report types and real data; for unsupported requests (like complaints/notices when no data exists) return the tool's message.",
     schema,
   }
 );

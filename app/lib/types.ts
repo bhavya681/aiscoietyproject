@@ -113,6 +113,7 @@ export type ChatToolCall = {
 };
 
 export type ChatReport = {
+  id?: string;
   reportType: string;
   title: string;
   filename: string;

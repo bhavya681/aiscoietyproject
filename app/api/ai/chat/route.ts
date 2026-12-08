@@ -158,6 +158,7 @@ export async function POST(request: NextRequest) {
         // Non-null only when the assistant is waiting for the resident to
         // confirm a payment. The client renders a confirm button for it.
         confirmation: result.confirmation,
+        report: result.report ?? null,
       },
       { status: 200 }
     );

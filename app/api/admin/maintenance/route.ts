@@ -2,27 +2,62 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
-import { requireSocietyAdmin } from "@/app/lib/society";
 import { billingPeriodFromDate } from "@/app/lib/billingRules";
 import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
 import Maintenance from "@/app/models/Maintenance";
 import Membership from "@/app/models/Membership";
+import { writeAuditLog } from "@/app/lib/audit";
+import {
+  MONTH_CUTOFF_MONTHS,
+  resolveAdminScope,
+} from "@/app/lib/adminAccess";
+
+type MaintenanceItem = {
+  _id: string;
+  amount: number;
+  pendingAmount: number;
+  dueDate: string;
+  status: "pending" | "paid" | "overdue";
+  userId: { _id: string; name: string; email: string } | null;
+};
+
+function toMaintenanceItem(row: unknown): MaintenanceItem {
+  const r = row as {
+    _id: unknown;
+    monthlyAmount?: unknown;
+    pendingAmount?: unknown;
+    dueDate?: Date | null;
+    status?: string;
+    userId: unknown;
+  };
+
+  return {
+    _id: String(r._id),
+    amount: Number(r.monthlyAmount ?? 0),
+    pendingAmount: Number(r.pendingAmount ?? 0),
+    dueDate: r.dueDate ? new Date(r.dueDate).toISOString() : "",
+    status: (r.status ?? "pending") as "pending" | "paid" | "overdue",
+    userId: r.userId
+      ? {
+          _id: String((r.userId as { _id: unknown })._id),
+          name: String((r.userId as { name?: string }).name ?? ""),
+          email: String((r.userId as { email?: string }).email ?? ""),
+        }
+      : null,
+  };
+}
 
 /**
- * Raises a maintenance charge for a member of the active society.
- *
- * The target resident must already be a member of that society; an admin cannot
- * bill somebody who belongs to a different society.
+ * POST: Create maintenance records (society admin or platform admin).
+ * Platform admin can create for any society; society admin only for their own.
  */
 export async function POST(request: NextRequest) {
   try {
-    const gate = await requireSocietyAdmin(request);
+    const scope = await resolveAdminScope(request);
 
-    if (!gate.ok) {
-      return gate.response;
+    if (!scope.ok) {
+      return scope.response;
     }
-
-    const { context } = gate;
 
     const body = await request.json().catch(() => null);
 
@@ -30,7 +65,42 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid request body.", 400);
     }
 
-    const { userId, memberIds, amount, dueDate } = body as Record<string, unknown>;
+    const { userId, memberIds, amount, dueDate, societyId: targetSocietyId } =
+      body as Record<string, unknown>;
+
+    let societyId: string;
+
+    if (scope.scope === "platform") {
+      if (
+        typeof targetSocietyId !== "string" ||
+        !targetSocietyId ||
+        !isValidObjectId(targetSocietyId)
+      ) {
+        return apiError("Platform admin must specify a valid societyId.", 400);
+      }
+      societyId = targetSocietyId;
+    } else {
+      societyId = scope.societyId!;
+    }
+
+    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+      return apiError("Amount must be a number greater than zero.", 400);
+    }
+
+    if (typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate))) {
+      return apiError("A valid dueDate is required.", 400);
+    }
+
+    const normalizedDueDate = new Date(dueDate);
+
+    const billingPeriod = billingPeriodFromDate(normalizedDueDate);
+    const locked = await isPeriodLocked(societyId, billingPeriod);
+    if (locked) {
+      return apiError(
+        "This financial period is locked. Cannot create maintenance records for locked periods.",
+        409
+      );
+    }
 
     const resolvedUserIds: string[] = [];
 
@@ -48,29 +118,12 @@ export async function POST(request: NextRequest) {
       if (typeof userId !== "string" || !userId || !isValidObjectId(userId)) {
         return apiError("A valid resident id is required.", 400);
       }
-
       resolvedUserIds.push(userId);
-    }
-
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
-      return apiError("Amount must be a number greater than zero.", 400);
-    }
-
-    if (typeof dueDate !== "string" || Number.isNaN(Date.parse(dueDate))) {
-      return apiError("A valid dueDate is required.", 400);
-    }
-
-    const normalizedDueDate = new Date(dueDate);
-
-    const billingPeriod = billingPeriodFromDate(normalizedDueDate);
-    const locked = await isPeriodLocked(context.societyId, billingPeriod);
-    if (locked) {
-      return apiError("This financial period is locked. Cannot create maintenance records for locked periods. Contact platform administrator.", 409);
     }
 
     const memberships = await Membership.find({
       userId: { $in: resolvedUserIds },
-      societyId: context.societyId,
+      societyId,
     }).select("_id userId").lean();
 
     const foundUserIds = new Set(memberships.map((m) => String(m.userId)));
@@ -86,7 +139,7 @@ export async function POST(request: NextRequest) {
     for (const membership of memberships) {
       const existing = await Maintenance.findOne({
         userId: membership.userId,
-        societyId: context.societyId,
+        societyId,
         dueDate: normalizedDueDate,
       }).lean();
 
@@ -96,7 +149,7 @@ export async function POST(request: NextRequest) {
 
       const row = await Maintenance.create({
         userId: membership.userId,
-        societyId: context.societyId,
+        societyId,
         monthlyAmount: amount,
         pendingAmount: amount,
         dueDate: normalizedDueDate,
@@ -106,8 +159,17 @@ export async function POST(request: NextRequest) {
       created.push(row);
     }
 
+    await writeAuditLog({
+      societyId,
+      actorId: scope.scope === "platform" ? "platform-admin" : "society-admin",
+      action: "maintenance.created",
+      entityType: "Maintenance",
+      entityId: String((created[0] as { _id: unknown })?._id ?? ""),
+      after: { count: created.length, amount, dueDate, societyId },
+    });
+
     return apiSuccess(
-      { maintenance: created, count: created.length },
+      { maintenance: created, count: created.length, scope, societyId },
       `Maintenance record${created.length === 1 ? "" : "s"} created successfully.`,
       201
     );
@@ -118,28 +180,51 @@ export async function POST(request: NextRequest) {
   }
 }
 
-/** All maintenance for the active society (admins only). */
+/**
+ * GET: List maintenance records.
+ * - Platform admin: any society (pass ?societyId=...)
+ * - Society admin: their active society only
+ * - ?all=true returns all records (admin view); otherwise current user's records
+ */
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireSocietyAdmin(request);
+    const scope = await resolveAdminScope(request);
 
-    if (!gate.ok) {
-      return gate.response;
+    if (!scope.ok) {
+      return scope.response;
     }
 
-    const { context } = gate;
+    const { searchParams } = new URL(request.url);
+    const querySocietyId = searchParams.get("societyId");
 
-    const maintenance = await Maintenance.find({
-      societyId: context.societyId,
-      billId: null,
-    })
+    let societyId: string;
+
+    if (scope.scope === "platform") {
+      if (querySocietyId && isValidObjectId(querySocietyId)) {
+        societyId = querySocietyId;
+      } else {
+        return apiError("Platform admin must specify a societyId.", 400);
+      }
+    } else {
+      societyId = scope.societyId!;
+    }
+
+    const filter: Record<string, unknown> = { societyId };
+
+    const rows = await Maintenance.find(filter)
       .populate("userId", "name email")
       .sort({ dueDate: -1 })
       .lean();
 
-    return apiSuccess({ maintenance }, "All maintenance fetched.", 200);
+    const maintenance: MaintenanceItem[] = rows.map(toMaintenanceItem);
+
+    return apiSuccess(
+      { maintenance, societyId, scope, count: maintenance.length },
+      "Maintenance fetched.",
+      200
+    );
   } catch (error) {
-    console.error("Get all maintenance error:", error);
+    console.error("Get maintenance error:", error);
 
     return apiError("Internal server error.", 500);
   }

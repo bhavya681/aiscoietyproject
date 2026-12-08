@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAuthenticatedUser } from "@/app/lib/auth";
 import { buildReportDocument } from "@/app/lib/reports/reportService";
 import { buildReportPdf } from "@/app/lib/reports/reportPdf";
 import { isReportType, type ReportParams } from "@/app/lib/reports/reportRegistry";
+import { getSocietyContext } from "@/app/lib/society";
 
 function parseParams(input: any): ReportParams {
   const reportType = String(input?.reportType ?? "");
@@ -21,30 +21,37 @@ function parseParams(input: any): ReportParams {
   return params;
 }
 
-async function handle(paramsInput: any) {
+async function build(req: NextRequest, paramsInput: any) {
+  const societyResult = await getSocietyContext(req);
+  if (!societyResult.ok) {
+    throw Object.assign(new Error(societyResult.message), { status: societyResult.status });
+  }
+  const { context } = societyResult;
+  const auth = { ...context.auth, societyId: context.societyId, societyRole: context.membershipRole };
   const params = parseParams(paramsInput);
-  // route-level auth is resolved inside build via passed user; but we need user here
-  return params;
+  const doc = await buildReportDocument(auth as any, params);
+  const bytes = await buildReportPdf(doc);
+  return { doc, bytes };
+}
+
+function pdfResponse(doc: any, bytes: Uint8Array) {
+  return new NextResponse(Buffer.from(bytes), {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `attachment; filename="${doc.filename}"`,
+      "Cache-Control": "private, no-store",
+      "X-Report-Type": doc.reportType,
+      "X-Report-Title": encodeURIComponent(doc.title),
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = getAuthenticatedUser(req);
-    if (!auth?.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const body = await req.json().catch(() => ({}));
-    const params = await handle(body);
-    const doc = await buildReportDocument(auth as any, params);
-    const bytes = await buildReportPdf(doc);
-    return new NextResponse(Buffer.from(bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${doc.filename}"`,
-        "Cache-Control": "private, no-store",
-        "X-Report-Type": doc.reportType,
-        "X-Report-Title": encodeURIComponent(doc.title),
-      },
-    });
+    const { doc, bytes } = await build(req, body);
+    return pdfResponse(doc, bytes);
   } catch (error: any) {
     const status = Number(error?.status) || 500;
     return NextResponse.json({ error: error?.message || "Failed to generate report PDF" }, { status });
@@ -53,22 +60,9 @@ export async function POST(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = getAuthenticatedUser(req);
-    if (!auth?.userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     const { searchParams } = new URL(req.url);
-    const params = await handle(Object.fromEntries(searchParams.entries()));
-    const doc = await buildReportDocument(auth as any, params);
-    const bytes = await buildReportPdf(doc);
-    return new NextResponse(Buffer.from(bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${doc.filename}"`,
-        "Cache-Control": "private, no-store",
-        "X-Report-Type": doc.reportType,
-        "X-Report-Title": encodeURIComponent(doc.title),
-      },
-    });
+    const { doc, bytes } = await build(req, Object.fromEntries(searchParams.entries()));
+    return pdfResponse(doc, bytes);
   } catch (error: any) {
     const status = Number(error?.status) || 500;
     return NextResponse.json({ error: error?.message || "Failed to generate report PDF" }, { status });

@@ -30,6 +30,7 @@ const NAV_ITEMS = [
   { href: "/main-admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/main-admin/societies", label: "Societies", icon: Building2 },
   { href: "/main-admin/payments", label: "Payments", icon: CreditCard },
+  { href: "/main-admin/bills", label: "Bills", icon: FileText },
   { href: "/main-admin/interest", label: "Interest", icon: DollarSign },
   { href: "/main-admin/waivers", label: "Waivers", icon: FileText },
   { href: "/main-admin/reversals", label: "Reversals", icon: RefreshCw },

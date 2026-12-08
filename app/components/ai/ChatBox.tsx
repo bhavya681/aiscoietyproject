@@ -39,6 +39,7 @@ type Message = {
   ui?: string | null;
   timestamp?: string;
   confirmation?: ChatResponse["confirmation"];
+  report?: ChatResponse["report"];
 };
 
 type Conversation = {
@@ -91,6 +92,42 @@ function saveConversations(conversations: Conversation[]) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(conversations));
   } catch {
     // ignore storage errors
+  }
+}
+
+async function shareReport(report: NonNullable<ChatResponse["report"]>) {
+  const name = (report as any).fileName || report.filename || "report.pdf";
+  const url = report.downloadPath;
+  try {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error("Failed to fetch PDF for sharing.");
+    const blob = await res.blob();
+    const file = new File([blob], name, { type: "application/pdf" });
+    const nav: any = navigator;
+    if (nav.canShare && nav.canShare({ files: [file] }) && nav.share) {
+      await nav.share({ files: [file], title: report.title, text: `${report.title} - ${name}` });
+      return;
+    }
+  } catch (err: any) {
+    // User cancellation should be silent; fallback to download for other cases.
+    if (err?.name === "AbortError") return;
+  }
+
+  // Fallback: download
+  try {
+    const res = await fetch(url, { credentials: "same-origin" });
+    if (!res.ok) throw new Error("Failed to download PDF.");
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(blobUrl);
+  } catch {
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 }
 
@@ -342,6 +379,7 @@ export default function ChatBox() {
             ui: result.ui,
             timestamp: timeNow(),
             confirmation: result.confirmation,
+            report: result.report ?? null,
           },
         ]);
       } catch (caught) {
@@ -579,6 +617,54 @@ export default function ChatBox() {
                             <RichText text={message.content} className="text-[15px] leading-7" />
                           )}
                         </div>
+
+                        {message.report && (
+                          <div className="mt-3 rounded-xl border border-border/70 bg-card/80 p-4 shadow-sm">
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-foreground">{message.report.title}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">
+                                  {(message.report as any).fileName || message.report.filename} · {message.report.rowCount} rows
+                                  {message.report.periodLabel ? ` · ${message.report.periodLabel}` : ""}
+                                </p>
+                                <p className="mt-1 text-[10px] text-muted-foreground">
+                                  Generated {new Date(message.report.generatedAt).toLocaleString("en-IN")}
+                                </p>
+                              </div>
+                              <span className="rounded-full bg-primary/10 px-2 py-1 text-[10px] font-medium text-primary">PDF</span>
+                            </div>
+                            {message.report.summary && message.report.summary.length > 0 && (
+                              <div className="mt-3 grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                {message.report.summary.slice(0, 4).map((item, idx) => (
+                                  <div key={`${item.label}-${idx}`} className="flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2.5 py-1.5 text-[11px]">
+                                    <span className="text-muted-foreground">{item.label}</span>
+                                    <span className="font-medium text-foreground">{item.value}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <a
+                                href={message.report.downloadPath}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex h-9 items-center rounded-lg bg-primary px-3.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                              >
+                                Preview / Download PDF
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() => shareReport(message.report!)}
+                                className="inline-flex h-9 items-center rounded-lg border border-border bg-card px-3.5 text-xs font-medium text-foreground hover:bg-muted"
+                              >
+                                Share PDF
+                              </button>
+                            </div>
+                            {message.report.notes && (
+                              <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">{message.report.notes}</p>
+                            )}
+                          </div>
+                        )}
 
                         {message.confirmation && message.confirmation.type === "delete" && (
                           <div className="mt-3 rounded-xl border border-destructive/30 bg-destructive/[0.06] p-4">

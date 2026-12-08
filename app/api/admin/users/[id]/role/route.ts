@@ -62,7 +62,9 @@ export async function PUT(
       return apiError("Member not found in this society.", 404);
     }
 
-    if (membership.role === "owner") {
+    if (
+      membership.role === "owner"
+    ) {
       return apiError("The society owner's role cannot be changed.", 400);
     }
 
@@ -70,10 +72,18 @@ export async function PUT(
       return apiError("You cannot change your own role.", 400);
     }
 
-    if (
+    if (context.membershipRole === "admin" && role === "admin") {
+      // A society admin may promote another member to admin, but the
+      // promoting admin is demoted to resident so only one admin exists.
+      await Membership.findByIdAndUpdate(context.membership._id, {
+        role: "resident",
+      });
+    } else if (
       context.membershipRole === "admin" &&
-      (membership.role === "admin" || role === "admin")
+      membership.role === "admin"
     ) {
+      return apiError("Only an owner can demote another admin.", 403);
+    } else if (context.membershipRole !== "owner") {
       return apiError("Only an owner can manage admin roles.", 403);
     }
 

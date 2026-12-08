@@ -92,7 +92,7 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
         throw new Error(err.message || "Failed to load financial data");
       }
       const json = await res.json();
-      setData(json.data);
+      setData(json);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load data");
     } finally {
