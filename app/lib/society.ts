@@ -3,10 +3,10 @@ import type { NextRequest } from "next/server";
 
 import { apiError } from "@/app/lib/apiResponse";
 import {
-  getAuthenticatedUser,
   isValidObjectId,
   type AuthUser,
 } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import Membership, {
   type MembershipRole,
@@ -142,7 +142,7 @@ type MembershipRow = {
 export async function getSocietyContext(
   request: NextRequest
 ): Promise<SocietyContextResult> {
-  const auth = getAuthenticatedUser(request);
+  const auth = await getCurrentAuthenticatedUser(request);
 
   if (!auth) {
     return { ok: false, status: 401, message: "Authentication required." };

@@ -10,6 +10,7 @@ import Society from "@/app/models/Society";
 import User from "@/app/models/User";
 import Flat from "@/app/models/Flat";
 import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
+import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
 
 const BCRYPT_SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 8;
@@ -20,6 +21,9 @@ type SocietyMode = "create" | "join";
 
 export async function POST(request: NextRequest) {
   try {
+    const rate = await checkRateLimit(`signup:ip:${getClientIp(request.headers)}`, 8, 60 * 60 * 1000);
+    if (!rate.allowed) return apiError("Too many signup attempts. Please try again later.", 429);
+
     await connectDB();
 
     const body = await request.json().catch(() => null);
@@ -67,6 +71,10 @@ export async function POST(request: NextRequest) {
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
         400
       );
+    }
+
+    if (password.length > 128) {
+      return apiError("Password is too long.", 400);
     }
 
     if (name.trim().length > MAX_NAME_LENGTH) {

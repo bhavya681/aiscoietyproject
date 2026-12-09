@@ -3,7 +3,8 @@ import { redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 
 import { apiError } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, getRequestToken, verifyAuthToken } from "@/app/lib/auth";
+import { verifyAuthToken } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import User from "@/app/models/User";
 
@@ -22,7 +23,7 @@ export type PlatformAdminResult =
 export async function requirePlatformAdmin(
   request: NextRequest
 ): Promise<PlatformAdminResult> {
-  const auth = getAuthenticatedUser(request);
+  const auth = await getCurrentAuthenticatedUser(request);
 
   if (!auth) {
     return {
@@ -73,7 +74,16 @@ async function getServerAuthenticatedUser(): Promise<{
   platformAdmin?: boolean;
 } | null> {
   const token = await getServerRequestToken();
-  return verifyAuthToken(token);
+  const auth = verifyAuthToken(token);
+  if (!auth) return null;
+
+  await connectDB();
+  const account = await User.findById(auth.userId).select("sessionVersion").lean();
+  if (!account || Number(account.sessionVersion ?? 0) !== Number(auth.sessionVersion ?? 0)) {
+    return null;
+  }
+
+  return auth;
 }
 
 export async function requirePlatformAdminOrRedirect(): Promise<PlatformAdminContext["auth"]> {

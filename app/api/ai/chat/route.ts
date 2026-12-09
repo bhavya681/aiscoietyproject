@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { apiError } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, type AuthUser } from "@/app/lib/auth";
+import { type AuthUser } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import {
   askMaintenanceAssistant,
   type ChatMessage,
@@ -54,7 +55,7 @@ function isChatMessage(value: unknown): value is ChatMessage {
 export async function POST(request: NextRequest) {
   try {
     // The acting user comes from the verified JWT, never from the body.
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

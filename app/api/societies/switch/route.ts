@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, isValidObjectId } from "@/app/lib/auth";
+import { isValidObjectId } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import Membership from "@/app/models/Membership";
 import User from "@/app/models/User";
@@ -9,7 +10,7 @@ import User from "@/app/models/User";
 /** Switches the signed-in user's active society. */
 export async function POST(request: NextRequest) {
   try {
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

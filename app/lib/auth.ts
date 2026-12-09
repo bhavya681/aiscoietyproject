@@ -3,6 +3,9 @@ import type { NextRequest } from "next/server";
 
 export const TOKEN_COOKIE = "token";
 
+const JWT_ISSUER = process.env.JWT_ISSUER?.trim() || "society-ai";
+const JWT_AUDIENCE = process.env.JWT_AUDIENCE?.trim() || "society-ai-api";
+
 export type AuthRole = "admin" | "resident";
 
 /**
@@ -57,7 +60,12 @@ export function signAuthToken(user: AuthUser): string {
   return jwt.sign(
     { userId: user.userId, role: user.role, platformAdmin: user.platformAdmin ?? false, sessionVersion: user.sessionVersion ?? 0 },
     getJwtSecret(),
-    { expiresIn: getJwtExpiresIn() }
+    {
+      expiresIn: getJwtExpiresIn(),
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+      algorithm: "HS256",
+    }
   );
 }
 
@@ -73,19 +81,23 @@ export function verifyAuthToken(token: string | undefined): AuthUser | null {
   }
 
   try {
-    const decoded = jwt.verify(token, getJwtSecret());
+    const decoded = jwt.verify(token, getJwtSecret(), {
+      algorithms: ["HS256"],
+      issuer: JWT_ISSUER,
+      audience: JWT_AUDIENCE,
+    });
 
     if (
       typeof decoded === "string" ||
       typeof decoded.userId !== "string" ||
-      typeof decoded.role !== "string"
+      (decoded.role !== "admin" && decoded.role !== "resident")
     ) {
       return null;
     }
 
     return {
       userId: decoded.userId,
-      role: decoded.role as AuthRole,
+      role: decoded.role,
       platformAdmin: Boolean(decoded.platformAdmin),
       sessionVersion: typeof decoded.sessionVersion === "number" ? decoded.sessionVersion : 0,
     };

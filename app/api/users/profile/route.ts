@@ -1,4 +1,5 @@
-import { isValidObjectId, getAuthenticatedUser } from "@/app/lib/auth";
+import { isValidObjectId } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { connectDB } from "@/app/lib/mongodb";
 import { getSocietySummaries } from "@/app/lib/society";
@@ -8,7 +9,7 @@ import type { NextRequest } from "next/server";
 export async function GET(request: NextRequest) {
   try {
     // Identity always comes from the verified JWT, never from the client.
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

@@ -1,6 +1,17 @@
 import { connectDB } from "./mongodb.ts";
 import RateLimitBucket from "../models/RateLimitBucket.ts";
 
+/**
+ * Prefer the platform's real client address, while keeping a stable fallback
+ * for local development and non-proxied requests. This value is only used as
+ * a throttling key; it is never used for authorization.
+ */
+export function getClientIp(headers: { get(name: string): string | null }): string {
+  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const realIp = headers.get("x-real-ip")?.trim();
+  return forwarded || realIp || "unknown";
+}
+
 export async function checkRateLimit(
   key: string,
   limit: number,

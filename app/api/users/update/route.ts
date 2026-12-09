@@ -1,4 +1,5 @@
-import { getAuthenticatedUser, isValidObjectId } from "@/app/lib/auth";
+import { isValidObjectId } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { connectDB } from "@/app/lib/mongodb";
 import User from "@/app/models/User";
@@ -16,7 +17,7 @@ type ProfileUpdate = {
  */
 async function handleUpdate(request: NextRequest) {
   try {
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

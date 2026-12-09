@@ -2,10 +2,10 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import {
-  getAuthenticatedUser,
   isValidObjectId,
   TOKEN_COOKIE,
 } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import Invoice from "@/app/models/Invoice";
 import Maintenance from "@/app/models/Maintenance";
@@ -14,7 +14,7 @@ import User from "@/app/models/User";
 
 export async function DELETE(request: NextRequest) {
   try {
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

@@ -6,6 +6,7 @@ import { signAuthToken, TOKEN_COOKIE } from "@/app/lib/auth";
 import { connectDB } from "@/app/lib/mongodb";
 import { getSocietySummaries } from "@/app/lib/society";
 import User from "@/app/models/User";
+import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
 
 export async function POST(request: NextRequest) {
   try {
@@ -24,6 +25,20 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+
+    if (normalizedEmail.length > 254 || password.length > 128) {
+      return apiError("Invalid email or password.", 401);
+    }
+
+    const ip = getClientIp(request.headers);
+    const [ipRate, emailRate] = await Promise.all([
+      checkRateLimit(`login:ip:${ip}`, 30, 15 * 60 * 1000),
+      checkRateLimit(`login:email:${normalizedEmail}`, 12, 15 * 60 * 1000),
+    ]);
+
+    if (!ipRate.allowed || !emailRate.allowed) {
+      return apiError("Too many login attempts. Please try again later.", 429);
+    }
 
     const user = await User.findOne({ email: normalizedEmail });
 
@@ -89,7 +104,7 @@ export async function POST(request: NextRequest) {
 
     response.cookies.set(TOKEN_COOKIE, token, {
       httpOnly: true,
-      secure: process.env.COOKIE_SECURE === "true",
+      secure: process.env.NODE_ENV === "production" || process.env.COOKIE_SECURE === "true",
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24 * 7,

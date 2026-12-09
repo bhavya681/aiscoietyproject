@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, isValidObjectId } from "@/app/lib/auth";
+import { isValidObjectId } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import Membership from "@/app/models/Membership";
 import Society from "@/app/models/Society";
@@ -11,9 +12,13 @@ import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/F
 import Building from "@/app/models/Building";
 import Wing from "@/app/models/Wing";
 import { serializeHierarchy } from "@/app/lib/hierarchy";
+import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
 
 export async function GET(request: NextRequest) {
   try {
+    const rate = await checkRateLimit(`join-preview:ip:${getClientIp(request.headers)}`, 30, 15 * 60 * 1000);
+    if (!rate.allowed) return apiError("Too many join preview requests. Please try again later.", 429);
+
     await connectDB();
     const inviteCode = request.nextUrl.searchParams.get("inviteCode")?.trim().toUpperCase();
 
@@ -50,7 +55,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);

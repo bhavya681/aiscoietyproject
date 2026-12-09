@@ -3,11 +3,12 @@ import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, isValidObjectId, TOKEN_COOKIE } from "@/app/lib/auth";
+import { isValidObjectId, TOKEN_COOKIE } from "@/app/lib/auth";
+import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import { connectDB } from "@/app/lib/mongodb";
 import User from "@/app/models/User";
 import PasswordResetToken from "@/app/models/PasswordResetToken";
-import { checkRateLimit } from "@/app/lib/rateLimit";
+import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
 import { sendAccountEmail } from "@/app/lib/notifications";
 import { NextResponse } from "next/server";
 
@@ -27,9 +28,12 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
     const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-    const rate = await checkRateLimit(`password-reset:${ip}:${email}`, 5, 15 * 60 * 1000);
-    if (!rate.allowed) return apiError("Too many reset requests. Please try again later.", 429);
+    const ip = getClientIp(request.headers);
+    const [ipRate, emailRate] = await Promise.all([
+      checkRateLimit(`password-reset:ip:${ip}`, 20, 15 * 60 * 1000),
+      checkRateLimit(`password-reset:email:${email}`, 5, 15 * 60 * 1000),
+    ]);
+    if (!ipRate.allowed || !emailRate.allowed) return apiError("Too many reset requests. Please try again later.", 429);
     await connectDB();
     const user = email ? await User.findOne({ email }).select("_id email") : null;
     if (user) {
@@ -49,16 +53,22 @@ export async function PATCH(request: NextRequest) {
     const token = typeof body?.token === "string" ? body.token : "";
     const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
     if (!token || !newPassword) return apiError("Reset token and new password are required.", 400);
+    if (newPassword.length > 128) return apiError("Password is too long.", 400);
     if (!strongEnough(newPassword)) return apiError("Password must be at least 8 characters and include letters and numbers.", 400);
+    const rate = await checkRateLimit(`password-reset:verify:${getClientIp(request.headers)}`, 10, 15 * 60 * 1000);
+    if (!rate.allowed) return apiError("Too many reset attempts. Please try again later.", 429);
     await connectDB();
-    const reset = await PasswordResetToken.findOne({ tokenHash: hashResetToken(token), usedAt: null, expiresAt: { $gt: new Date() } });
+    const reset = await PasswordResetToken.findOneAndUpdate(
+      { tokenHash: hashResetToken(token), usedAt: null, expiresAt: { $gt: new Date() } },
+      { $set: { usedAt: new Date() } },
+      { new: true }
+    ).lean();
     if (!reset) return apiError("This reset link is invalid or expired.", 400);
     const user = await User.findById(reset.userId);
     if (!user) return apiError("This reset link is invalid or expired.", 400);
     user.password = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
     user.sessionVersion = (user.sessionVersion ?? 0) + 1;
     await user.save();
-    reset.usedAt = new Date(); await reset.save();
     await sendAccountEmail(user.email, "Your SocietyAI password was changed", "Your password was reset successfully. If you did not request this, contact your society administrator.");
     const response = NextResponse.json({ success: true, message: "Password reset successfully." }, { status: 200 });
     response.cookies.delete(TOKEN_COOKIE);
@@ -76,7 +86,7 @@ export async function PATCH(request: NextRequest) {
  */
 export async function PUT(request: NextRequest) {
   try {
-    const user = getAuthenticatedUser(request);
+    const user = await getCurrentAuthenticatedUser(request);
 
     if (!user) {
       return apiError("Authentication required.", 401);
@@ -107,6 +117,10 @@ export async function PUT(request: NextRequest) {
         `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
         400
       );
+    }
+
+    if (newPassword.length > 128) {
+      return apiError("New password is too long.", 400);
     }
 
     await connectDB();

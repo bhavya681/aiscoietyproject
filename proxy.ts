@@ -23,6 +23,35 @@ export function proxy(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // Route handlers still enforce their own authorization. This perimeter
+  // prevents a newly added API route from accidentally being reachable
+  // without authentication simply because it was omitted from this list.
+  // Cron handlers use CRON_SECRET instead of a user JWT and validate it in the
+  // handler itself.
+  if (pathname.startsWith("/api/cron/")) {
+    return NextResponse.next();
+  }
+
+  const isPublicApi =
+    (pathname === "/api/users/login" && request.method === "POST") ||
+    (pathname === "/api/users/signup" && request.method === "POST") ||
+    (pathname === "/api/users/logout" && request.method === "POST") ||
+    (pathname === "/api/users/reset-password" &&
+      (request.method === "POST" || request.method === "PATCH")) ||
+    (pathname === "/api/societies/join" && request.method === "GET");
+
+  if (isPublicApi) {
+    return NextResponse.next();
+  }
+
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 1_048_576) {
+    return NextResponse.json(
+      { success: false, message: "Request body is too large." },
+      { status: 413 }
+    );
+  }
+
   const user = verifyAuthToken(getRequestToken(request));
 
   // Password recovery starts unauthenticated; the PATCH handler validates the
@@ -61,24 +90,8 @@ export const config = {
   // The matcher values must be literals: Next.js parses this statically at
   // build time, so it cannot reference a spread of other constants.
   matcher: [
-    // Protected API routes
-    "/api/users/profile",
-    "/api/users/update",
-    "/api/users/delete",
-    "/api/users/reset-password",
-    "/api/societies",
-    "/api/societies/:path*",
-    "/api/maintenance/:path*",
-    "/api/ai/:path*",
-    "/api/billing/:path*",
-    "/api/audit-logs/:path*",
-    "/api/admin/:path*",
-    "/api/flat-associations/:path*",
-    "/api/my-flats",
-    "/api/my-flats/:path*",
-    "/api/society-structure/:path*",
-    "/api/maintenance-config",
-    "/api/society-admin-transfer",
+    // All API routes are checked here; public exceptions are explicit above.
+    "/api/:path*",
     // Protected pages
     "/dashboard/:path*",
     "/maintenance/:path*",

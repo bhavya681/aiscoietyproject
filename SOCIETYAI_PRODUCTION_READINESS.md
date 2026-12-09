@@ -1,4 +1,6 @@
-# SocietyAI — Production Readiness Report
+# SocietyAI — Production Readiness Report (legacy)
+
+> This document contains earlier implementation evidence and is not the current release decision. See [PRODUCTION_READINESS.md](./PRODUCTION_READINESS.md) and [SECURITY_AUDIT.md](./SECURITY_AUDIT.md) for the 2026-12-09 security audit.
 
 _Generated: 2026-12-01_
 _Scope: Platform Main Admin authentication, bootstrap, RBAC, database indexes, and financial workflow integrity._
