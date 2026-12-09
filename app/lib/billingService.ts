@@ -7,6 +7,7 @@ import { writeAuditLog } from "@/app/lib/audit";
 import { runInTransaction } from "@/app/lib/dbTransaction";
 import { paiseToRupees } from "@/app/lib/money";
 import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
+import { syncBillMirror } from "@/app/lib/billIntegrity";
 import Membership, {
   type MembershipRole,
   type MembershipStatus,
@@ -53,6 +54,7 @@ export type GenerateBillsInput = {
   requestId?: string;
   reason?: string;
   societyLevel?: boolean;
+  bypassFinancialLock?: boolean;
 };
 
 export type GeneratedBill = ReturnType<typeof serializeBill>;
@@ -217,7 +219,7 @@ export async function generateBills(
   }
 
   const locked = await isPeriodLocked(input.societyId, input.billingPeriod);
-  if (locked) {
+  if (locked && !input.bypassFinancialLock) {
     throw new RangeError("This billing period is locked. Contact platform administrator for modifications.");
   }
 
@@ -562,6 +564,7 @@ export async function generateSocietyBill(
 export async function listBills(options: {
   societyId: string;
   userId?: string;
+  flatId?: string;
   billingPeriod?: string;
   status?: string;
   page?: number;
@@ -581,6 +584,10 @@ export async function listBills(options: {
     filter.userId = options.userId;
   }
 
+  if (options.flatId) {
+    filter.flatId = options.flatId;
+  }
+
   if (options.billingPeriod) {
     filter.billingPeriod = options.billingPeriod;
   }
@@ -594,6 +601,7 @@ export async function listBills(options: {
     billId: null,
   };
   if (options.userId) maintenanceFilter.userId = options.userId;
+  if (options.flatId) maintenanceFilter.flatId = options.flatId;
   if (options.status) {
     const statusMap: Record<string, string> = { paid: "paid", overdue: "overdue", issued: "pending", partially_paid: "pending", draft: "pending", cancelled: "__none__" };
     const mStatus = statusMap[options.status];
@@ -710,11 +718,40 @@ export async function updateBill(options: {
   update: Record<string, unknown>;
   actorId: string;
 }): Promise<Record<string, unknown> | null> {
-  const bill = await Bill.findOneAndUpdate(
-    { _id: options.billId, societyId: options.societyId },
-    { $set: options.update },
-    { new: true, runValidators: true }
-  ).lean();
+  return runInTransaction(async (session) => {
+    const bill = await Bill.findOneAndUpdate(
+      { _id: options.billId, societyId: options.societyId },
+      { $set: options.update },
+      { new: true, runValidators: true, session: session ?? undefined }
+    ).lean();
 
-  return bill ? serializeBill(bill) : null;
+    if (!bill) return null;
+
+    await Maintenance.updateMany(
+      { societyId: options.societyId, billId: options.billId },
+      {
+        $set: {
+          monthlyAmount: paiseToRupees(Number(bill.principalPaise ?? 0)),
+          dueDate: bill.dueDate,
+        },
+      },
+      { session: session ?? undefined }
+    );
+    const outstandingPaise = Number(bill.outstandingPaise ?? 0);
+    const status = outstandingPaise === 0
+      ? "paid"
+      : new Date(bill.dueDate).getTime() < Date.now()
+        ? "overdue"
+        : "pending";
+    if (session) {
+      await syncBillMirror(options.societyId, options.billId, session);
+    } else {
+      await Maintenance.updateMany(
+        { societyId: options.societyId, billId: options.billId },
+        { $set: { pendingAmount: paiseToRupees(outstandingPaise), status, paidAt: status === "paid" ? new Date() : null } }
+      );
+    }
+
+    return serializeBill(bill);
+  });
 }

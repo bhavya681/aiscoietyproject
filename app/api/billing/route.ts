@@ -5,6 +5,7 @@ import { isValidObjectId } from "@/app/lib/auth";
 import { listBills } from "@/app/lib/billingService";
 import { canManageSociety, getSocietyContext } from "@/app/lib/society";
 import { paginationSchema } from "@/app/lib/validation";
+import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,6 +28,14 @@ export async function GET(request: NextRequest) {
     const status = request.nextUrl.searchParams.get("status");
     const requestedUserId = request.nextUrl.searchParams.get("userId");
     const isAdmin = canManageSociety(context.membershipRole);
+    const activeFlatApproved = !isAdmin && context.account.activeFlatId
+      ? await FlatMemberAssociation.exists({
+          societyId: context.societyId,
+          userId: context.auth.userId,
+          flatId: context.account.activeFlatId,
+          status: "approved",
+        })
+      : false;
 
     if (requestedUserId && !isValidObjectId(requestedUserId)) {
       return apiError("Invalid userId.", 400);
@@ -39,6 +48,7 @@ export async function GET(request: NextRequest) {
     const listOptions: {
       societyId: string;
       userId?: string;
+      flatId?: string;
       billingPeriod?: string;
       status?: string;
       all?: boolean;
@@ -47,6 +57,7 @@ export async function GET(request: NextRequest) {
     } = {
       societyId: context.societyId,
       userId: isAdmin ? requestedUserId ?? undefined : context.auth.userId,
+      flatId: activeFlatApproved ? context.account.activeFlatId ?? undefined : undefined,
       billingPeriod: billingPeriod ?? undefined,
       status: status ?? undefined,
     };

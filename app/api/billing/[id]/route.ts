@@ -4,13 +4,14 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { updateBill } from "@/app/lib/billingService";
 import { isValidObjectId } from "@/app/lib/auth";
 import { getSocietyContext } from "@/app/lib/society";
+import { requirePlatformAdmin } from "@/app/lib/platformAuth";
 import { editBillSchema } from "@/app/lib/validation";
 import { writeAuditLog } from "@/app/lib/audit";
 import { rupeesToPaise } from "@/app/lib/money";
 import Bill from "@/app/models/Bill";
 import {
   authorizeBillModification,
-  MONTH_CUTOFF_MONTHS,
+  type AdminScope,
 } from "@/app/lib/adminAccess";
 
 export async function GET(
@@ -49,7 +50,8 @@ async function handleBillUpdate(
   request: NextRequest,
   bill: { _id: string; societyId: string; status: string; billingPeriod: string; paidPrincipalPaise: unknown; interestPaise: unknown; paidInterestPaise: unknown; waivedInterestPaise: unknown; penaltyPaise: unknown; paidPenaltyPaise: unknown; waivedPenaltyPaise: unknown },
   actorId: string,
-  societyId: string
+  societyId: string,
+  scope: AdminScope
 ) {
   const { id } = bill._id ? { id: String(bill._id) } : { id: "" };
 
@@ -67,16 +69,18 @@ async function handleBillUpdate(
     return apiError("A paid bill cannot be modified.", 400);
   }
 
-  const { isPeriodLocked } = await import("@/app/lib/financialPeriodLocking");
-  const locked = await isPeriodLocked(
-    societyId,
-    String(bill.billingPeriod)
-  );
-  if (locked) {
-    return apiError(
-      "This billing period is locked. Contact platform administrator for modifications.",
-      409
+  if (scope === "society") {
+    const { isPeriodLocked } = await import("@/app/lib/financialPeriodLocking");
+    const locked = await isPeriodLocked(
+      societyId,
+      String(bill.billingPeriod)
     );
+    if (locked) {
+      return apiError(
+        "This billing period is locked. Contact platform administrator for modifications.",
+        409
+      );
+    }
   }
 
   const update: Record<string, unknown> = {};
@@ -207,16 +211,21 @@ export async function PATCH(
         request,
         bill as { _id: string; societyId: string; status: string; billingPeriod: string; paidPrincipalPaise: unknown; interestPaise: unknown; paidInterestPaise: unknown; waivedInterestPaise: unknown; penaltyPaise: unknown; paidPenaltyPaise: unknown; waivedPenaltyPaise: unknown },
         context.auth.userId,
-        societyId
+        societyId,
+        scope
       );
     }
 
     // Platform admin: cross-society, no society context needed.
+    const platformGate = await requirePlatformAdmin(request);
+    const actorId = platformGate.ok ? platformGate.context.auth.userId : "platform-admin";
+
     return handleBillUpdate(
       request,
       bill as { _id: string; societyId: string; status: string; billingPeriod: string; paidPrincipalPaise: unknown; interestPaise: unknown; paidInterestPaise: unknown; waivedInterestPaise: unknown; penaltyPaise: unknown; paidPenaltyPaise: unknown; waivedPenaltyPaise: unknown },
-      "platform-admin",
-      societyId
+      actorId,
+      societyId,
+      scope
     );
   } catch (error) {
     console.error("Update bill error:", error);

@@ -103,7 +103,7 @@ export async function PATCH(
     const due = update.dueDate ?? record.dueDate;
     const billingPeriod = billingPeriodFromDate(due as Date);
     const locked = await isPeriodLocked(societyId, billingPeriod);
-    if (locked) {
+    if (locked && scope === "society") {
       return apiError(
         "This financial period is locked. Contact platform administrator for modifications.",
         409

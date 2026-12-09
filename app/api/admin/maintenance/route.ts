@@ -14,6 +14,8 @@ import {
 
 type MaintenanceItem = {
   _id: string;
+  billId: string | null;
+  billingPeriod: string;
   amount: number;
   pendingAmount: number;
   dueDate: string;
@@ -24,6 +26,8 @@ type MaintenanceItem = {
 function toMaintenanceItem(row: unknown): MaintenanceItem {
   const r = row as {
     _id: unknown;
+  billId?: unknown;
+  billingPeriod?: unknown;
     monthlyAmount?: unknown;
     pendingAmount?: unknown;
     dueDate?: Date | null;
@@ -33,6 +37,8 @@ function toMaintenanceItem(row: unknown): MaintenanceItem {
 
   return {
     _id: String(r._id),
+    billId: r.billId ? String(r.billId) : null,
+    billingPeriod: String(r.billingPeriod ?? ""),
     amount: Number(r.monthlyAmount ?? 0),
     pendingAmount: Number(r.pendingAmount ?? 0),
     dueDate: r.dueDate ? new Date(r.dueDate).toISOString() : "",

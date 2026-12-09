@@ -82,6 +82,7 @@ export type SocietyContext = {
     name: string;
     email: string;
     role: string;
+    activeFlatId: string | null;
   };
   society: {
     _id: string;
@@ -111,6 +112,7 @@ type AccountRow = {
   email: string;
   role: string;
   activeSocietyId?: unknown;
+  activeFlatId?: unknown;
 };
 
 type SocietyRow = {
@@ -124,9 +126,11 @@ type SocietyRow = {
 
 type MembershipRow = {
   _id: unknown;
+  societyId?: unknown;
   role: MembershipRole;
   status?: MembershipStatus;
   flat?: string;
+  createdAt?: unknown;
 };
 
 /**
@@ -151,21 +155,54 @@ export async function getSocietyContext(
   await connectDB();
 
   const account = (await User.findById(auth.userId)
-    .select("_id name email role activeSocietyId")
+    .select("_id name email role activeSocietyId activeFlatId")
     .lean()) as unknown as AccountRow | null;
 
   if (!account) {
     return { ok: false, status: 404, message: "Account not found." };
   }
 
-  const activeId =
+  let activeId =
     typeof account.activeSocietyId === "string"
       ? account.activeSocietyId
       : account.activeSocietyId
         ? String(account.activeSocietyId)
         : null;
 
-  if (!activeId || !isValidObjectId(activeId)) {
+  let membership: MembershipRow | null = null;
+
+  if (activeId && isValidObjectId(activeId)) {
+    membership = (await Membership.findOne({
+      userId: auth.userId,
+      societyId: activeId,
+    })
+      .select("_id societyId role flat status createdAt")
+      .lean()) as unknown as MembershipRow | null;
+  }
+
+  // Repair legacy accounts whose active society was never set or points to a
+  // deleted/removed membership. Prefer an admin membership so an administrator
+  // does not silently land in resident mode after login.
+  if (!membership || !activeId || !isValidObjectId(activeId)) {
+    const memberships = (await Membership.find({
+      userId: auth.userId,
+      status: "active",
+    })
+      .select("_id societyId role flat status createdAt")
+      .sort({ createdAt: 1 })
+      .lean()) as unknown as MembershipRow[];
+    const preferred =
+      memberships.find((row) => row.role === "owner" || row.role === "admin") ??
+      memberships[0] ??
+      null;
+
+    if (preferred?.societyId) {
+      activeId = String(preferred.societyId);
+      membership = preferred;
+    }
+  }
+
+  if (!activeId || !isValidObjectId(activeId) || !membership) {
     return {
       ok: false,
       status: 409,
@@ -173,14 +210,9 @@ export async function getSocietyContext(
     };
   }
 
-  const [society, membership] = await Promise.all([
-    Society.findById(activeId)
-      .select("_id name slug inviteCode address monthlyMaintenance")
-      .lean() as unknown as Promise<SocietyRow | null>,
-    Membership.findOne({ userId: auth.userId, societyId: activeId })
-      .select("_id role flat status")
-      .lean() as unknown as Promise<MembershipRow | null>,
-  ]);
+  const society = (await Society.findById(activeId)
+    .select("_id name slug inviteCode address monthlyMaintenance")
+    .lean()) as unknown as SocietyRow | null;
 
   if (!society || !membership) {
     return {
@@ -198,6 +230,10 @@ export async function getSocietyContext(
     };
   }
 
+  if (String(account.activeSocietyId ?? "") !== activeId) {
+    await User.findByIdAndUpdate(auth.userId, { activeSocietyId: activeId });
+  }
+
   return {
     ok: true,
     context: {
@@ -207,6 +243,7 @@ export async function getSocietyContext(
         name: account.name,
         email: account.email,
         role: account.role,
+        activeFlatId: account.activeFlatId ? String(account.activeFlatId) : null,
       },
       society: {
         _id: String(society._id),

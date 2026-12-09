@@ -4,6 +4,7 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { getSocietyContext } from "@/app/lib/society";
 import { connectDB } from "@/app/lib/mongodb";
 import Maintenance from "@/app/models/Maintenance";
+import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 
 export async function GET(request: NextRequest) {
   try {
@@ -31,10 +32,21 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
+    const activeFlatId = context.account.activeFlatId;
+    const activeFlatApproved = activeFlatId
+      ? await FlatMemberAssociation.exists({
+          societyId: context.societyId,
+          userId: context.auth.userId,
+          flatId: activeFlatId,
+          status: "approved",
+        })
+      : false;
+
     const maintenance = await Maintenance.find({
       userId: context.auth.userId,
       societyId: context.societyId,
       status: { $in: ["pending", "overdue"] },
+      ...(activeFlatApproved ? { flatId: activeFlatId } : {}),
     })
       .sort({ dueDate: 1 })
       .lean();

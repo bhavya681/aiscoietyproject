@@ -30,14 +30,25 @@ export async function GET(request: NextRequest) {
     }
 
     const societies = await getSocietySummaries(user.userId);
-    const activeSocietyId = profile.activeSocietyId
+    const storedActiveSocietyId = profile.activeSocietyId
       ? String(profile.activeSocietyId)
       : null;
 
     const activeSociety =
-      societies.find((society) => society._id === activeSocietyId) ??
+      societies.find((society) => society._id === storedActiveSocietyId) ??
+      societies.find((society) => society.role === "owner" || society.role === "admin") ??
       societies[0] ??
       null;
+    const activeSocietyId = activeSociety?._id ?? null;
+
+    // Repair legacy/stale accounts once the profile is read. Without this,
+    // the UI can show a membership while society-scoped APIs still receive a
+    // missing or deleted activeSocietyId and return 409/404.
+    if (activeSocietyId !== storedActiveSocietyId) {
+      await User.findByIdAndUpdate(user.userId, {
+        activeSocietyId: activeSocietyId || null,
+      });
+    }
 
     return apiSuccess(
       {

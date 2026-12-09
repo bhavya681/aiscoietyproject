@@ -137,13 +137,28 @@ export async function POST(request: NextRequest) {
       return apiError("That person is already a member.", 409);
     }
 
+    const requestedRole =
+      typeof role === "string" && role !== "owner"
+        ? (role as MembershipRole)
+        : "resident";
+
+    if (requestedRole === "admin") {
+      if (context.membershipRole === "admin") {
+        await Membership.findByIdAndUpdate(context.membership._id, {
+          role: "resident",
+        });
+      } else if (context.membershipRole === "owner") {
+        await Membership.updateOne(
+          { societyId: context.societyId, role: "admin" },
+          { $set: { role: "resident" } }
+        );
+      }
+    }
+
     const membership = await Membership.create({
       userId: account._id,
       societyId: context.societyId,
-      role:
-        typeof role === "string" && role !== "owner"
-          ? (role as MembershipRole)
-          : "resident",
+      role: requestedRole,
       status: "active",
       flat: typeof flat === "string" ? flat.trim() : "",
     });

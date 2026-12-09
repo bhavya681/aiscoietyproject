@@ -100,6 +100,7 @@ export async function POST(
         amount: result.amount,
         amountPaise: result.amountPaise,
         transactionId: result.transactionId,
+        paymentId: result.paymentId,
         billId: result.billId ?? null,
         allocationId: result.allocationId ?? null,
         replayed: result.replayed,

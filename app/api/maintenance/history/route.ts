@@ -4,6 +4,8 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { getSocietyContext } from "@/app/lib/society";
 import { connectDB } from "@/app/lib/mongodb";
 import Maintenance from "@/app/models/Maintenance";
+import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
+import Payment from "@/app/models/Payment";
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,14 +23,54 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
+    const activeFlatId = context.account.activeFlatId;
+    const activeFlatApproved = activeFlatId
+      ? await FlatMemberAssociation.exists({
+          societyId: context.societyId,
+          userId: context.auth.userId,
+          flatId: activeFlatId,
+          status: "approved",
+        })
+      : false;
+
     const history = await Maintenance.find({
       userId: context.auth.userId,
       societyId: context.societyId,
+      ...(activeFlatApproved ? { flatId: activeFlatId } : {}),
     })
       .sort({ createdAt: -1 })
       .lean();
 
-    return apiSuccess({ history }, "Maintenance history fetched.", 200);
+    const maintenanceIds = history.map((record) => record._id);
+    const payments = maintenanceIds.length
+      ? await Payment.find({
+          maintenanceId: { $in: maintenanceIds },
+          userId: context.auth.userId,
+          societyId: context.societyId,
+          status: "success",
+        })
+          .sort({ createdAt: -1 })
+          .select("_id maintenanceId")
+          .lean()
+      : [];
+    const paymentByMaintenance = new Map<string, string>();
+    for (const payment of payments) {
+      const maintenanceId = String(payment.maintenanceId);
+      if (!paymentByMaintenance.has(maintenanceId)) {
+        paymentByMaintenance.set(maintenanceId, String(payment._id));
+      }
+    }
+
+    return apiSuccess(
+      {
+        history: history.map((record) => ({
+          ...record,
+          paymentId: paymentByMaintenance.get(String(record._id)) ?? null,
+        })),
+      },
+      "Maintenance history fetched.",
+      200
+    );
   } catch (error) {
     console.error("Maintenance history error:", error);
 

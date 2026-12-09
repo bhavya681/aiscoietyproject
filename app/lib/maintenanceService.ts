@@ -46,6 +46,7 @@ type PaymentExecution =
       amount: number;
       amountPaise: number;
       transactionId: string;
+      paymentId: string;
       maintenanceId: string;
       billId?: string;
       allocationId?: string;
@@ -440,6 +441,7 @@ export async function recordMaintenancePayment(options: {
         amount: paiseToRupees(requestedPaise),
         amountPaise: requestedPaise,
         transactionId,
+        paymentId: String(payments[0]._id),
         maintenanceId: String(maintenance._id),
         billId: bill ? String(bill._id) : undefined,
         allocationId,
