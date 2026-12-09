@@ -161,7 +161,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
             {row.society.name}
           </Link>
         ) : (
-          "—"
+          ""
         ),
     },
     {
@@ -172,27 +172,27 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         row.actor ? (
           <div>
             <p className="font-medium text-foreground">{row.actor.name || "Unknown"}</p>
-            <p className="text-[11px] text-muted-foreground">{row.actor.email || "—"}</p>
+            <p className="text-[11px] text-muted-foreground">{row.actor.email || ""}</p>
           </div>
         ) : (
-          "—"
+          ""
         ),
     },
     {
       key: "action",
       header: "Action",
       mobileLabel: "Action",
-      render: (row: AuditRow) => <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-muted">{row.action || "—"}</span>,
+      render: (row: AuditRow) => <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-muted">{row.action || ""}</span>,
     },
     {
       key: "entityType",
       header: "Entity",
       mobileLabel: "Entity",
-      render: (row: AuditRow) => <span className="px-2 py-0.5 rounded bg-muted/50 text-[11px] font-medium">{row.entityType || "—"}</span>,
+      render: (row: AuditRow) => <span className="px-2 py-0.5 rounded bg-muted/50 text-[11px] font-medium">{row.entityType || ""}</span>,
     },
-    { key: "entityId", header: "Entity ID", render: (row: AuditRow) => <span className="font-mono text-[11px]">{row.entityId || "—"}</span>, hidden: true, breakpoint: "md" as const },
-    { key: "reason", header: "Reason", render: (row: AuditRow) => <span className="block max-w-xs truncate">{row.reason || "—"}</span>, hidden: true, breakpoint: "lg" as const },
-    { key: "createdAt", header: "Timestamp", mobileLabel: "Timestamp", render: (row: AuditRow) => (row.createdAt ? formatDate(row.createdAt) : "—") },
+    { key: "entityId", header: "Entity ID", render: (row: AuditRow) => <span className="font-mono text-[11px]">{row.entityId || ""}</span>, hidden: true, breakpoint: "md" as const },
+    { key: "reason", header: "Reason", render: (row: AuditRow) => <span className="block max-w-xs truncate">{row.reason || ""}</span>, hidden: true, breakpoint: "lg" as const },
+    { key: "createdAt", header: "Timestamp", mobileLabel: "Timestamp", render: (row: AuditRow) => (row.createdAt ? formatDate(row.createdAt) : "") },
     {
       key: "actions",
       header: "Actions",

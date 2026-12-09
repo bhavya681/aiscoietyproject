@@ -110,7 +110,7 @@ async function getCalculationsData(searchParams: URLSearchParams) {
   const data = calculations.map((c) => ({
     _id: String(c._id),
     society: societyMap.get(String(c.societyId)) || { name: "Unknown", slug: "unknown" },
-    bill: { _id: String(c.billId), billNumber: billMap.get(String(c.billId)) || "—" },
+    bill: { _id: String(c.billId), billNumber: billMap.get(String(c.billId)) || "" },
     user: userMap.get(String(c.userId)) || { name: "Unknown", email: "unknown" },
     calculationReference: c.calculationReference,
     periodStart: c.periodStart,
@@ -172,18 +172,18 @@ export default async function InterestPage({ searchParams }: { searchParams: Pro
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "bill", header: "Bill", mobileLabel: "Bill", render: (row: InterestRow) => row.bill && row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: InterestRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
-    ) : "—" },
+    ) : "" },
     { key: "calculationReference", header: "Reference", hidden: true, breakpoint: "md" as const },
     { key: "period", header: "Period", hidden: true, breakpoint: "lg" as const },
     { key: "asOfDate", header: "As of", hidden: true, breakpoint: "lg" as const },

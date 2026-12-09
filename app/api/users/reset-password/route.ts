@@ -1,13 +1,70 @@
 import bcrypt from "bcryptjs";
+import { createHash, randomBytes } from "node:crypto";
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { getAuthenticatedUser, isValidObjectId } from "@/app/lib/auth";
+import { getAuthenticatedUser, isValidObjectId, TOKEN_COOKIE } from "@/app/lib/auth";
 import { connectDB } from "@/app/lib/mongodb";
 import User from "@/app/models/User";
+import PasswordResetToken from "@/app/models/PasswordResetToken";
+import { checkRateLimit } from "@/app/lib/rateLimit";
+import { sendAccountEmail } from "@/app/lib/notifications";
+import { NextResponse } from "next/server";
 
 const BCRYPT_SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 8;
+
+function hashResetToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function strongEnough(password: string) {
+  return password.length >= MIN_PASSWORD_LENGTH && /[A-Za-z]/.test(password) && /\d/.test(password);
+}
+
+/** Always returns the same response whether the email exists or not. */
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+    const rate = await checkRateLimit(`password-reset:${ip}:${email}`, 5, 15 * 60 * 1000);
+    if (!rate.allowed) return apiError("Too many reset requests. Please try again later.", 429);
+    await connectDB();
+    const user = email ? await User.findOne({ email }).select("_id email") : null;
+    if (user) {
+      await PasswordResetToken.deleteMany({ userId: user._id, usedAt: null });
+      const raw = randomBytes(32).toString("hex");
+      await PasswordResetToken.create({ userId: user._id, tokenHash: hashResetToken(raw), expiresAt: new Date(Date.now() + 30 * 60 * 1000) });
+      const origin = process.env.APP_URL || request.nextUrl.origin;
+      await sendAccountEmail(user.email, "Reset your SocietyAI password", `Use this link within 30 minutes: ${origin}/reset-password?token=${raw}`);
+    }
+    return apiSuccess({}, "If an account exists for that email, a password reset link has been sent.", 200);
+  } catch (error) { console.error("Forgot password error:", error); return apiError("Internal server error.", 500); }
+}
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+    const token = typeof body?.token === "string" ? body.token : "";
+    const newPassword = typeof body?.newPassword === "string" ? body.newPassword : "";
+    if (!token || !newPassword) return apiError("Reset token and new password are required.", 400);
+    if (!strongEnough(newPassword)) return apiError("Password must be at least 8 characters and include letters and numbers.", 400);
+    await connectDB();
+    const reset = await PasswordResetToken.findOne({ tokenHash: hashResetToken(token), usedAt: null, expiresAt: { $gt: new Date() } });
+    if (!reset) return apiError("This reset link is invalid or expired.", 400);
+    const user = await User.findById(reset.userId);
+    if (!user) return apiError("This reset link is invalid or expired.", 400);
+    user.password = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    user.sessionVersion = (user.sessionVersion ?? 0) + 1;
+    await user.save();
+    reset.usedAt = new Date(); await reset.save();
+    await sendAccountEmail(user.email, "Your SocietyAI password was changed", "Your password was reset successfully. If you did not request this, contact your society administrator.");
+    const response = NextResponse.json({ success: true, message: "Password reset successfully." }, { status: 200 });
+    response.cookies.delete(TOKEN_COOKIE);
+    return response;
+  } catch (error) { console.error("Reset password token error:", error); return apiError("Internal server error.", 500); }
+}
 
 /**
  * Authenticated password change.
@@ -45,7 +102,7 @@ export async function PUT(request: NextRequest) {
       return apiError("New password is required.", 400);
     }
 
-    if (newPassword.length < MIN_PASSWORD_LENGTH) {
+    if (!strongEnough(newPassword)) {
       return apiError(
         `New password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
         400
@@ -70,10 +127,14 @@ export async function PUT(request: NextRequest) {
     }
 
     account.password = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+    account.sessionVersion = (account.sessionVersion ?? 0) + 1;
 
     await account.save();
+    await sendAccountEmail(account.email, "Your SocietyAI password was changed", "Your password was changed successfully.");
 
-    return apiSuccess({}, "Password updated successfully.",200);
+    const response = NextResponse.json({ success: true, message: "Password updated successfully." }, { status: 200 });
+    response.cookies.delete(TOKEN_COOKIE);
+    return response;
   } catch (error) {
     console.error("Reset password error:", error);
 

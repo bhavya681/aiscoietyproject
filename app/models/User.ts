@@ -60,6 +60,20 @@ const UserSchema = new mongoose.Schema(
       ref: "Society",
       default: null,
     },
+
+    // Incremented by security-sensitive workflows for future session
+    // invalidation and retained for backwards-compatible accounts.
+    sessionVersion: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    activeFlatId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Flat",
+      default: null,
+    },
   },
   {
     timestamps: true,

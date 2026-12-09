@@ -629,11 +629,11 @@ export default function BillingPanel({
                   <tr key={bill._id} className="transition-colors hover:bg-muted/25 cursor-pointer" onClick={() => openEdit(bill)}>
                     <td className="px-5 py-3.5"><p className="font-medium text-foreground">{bill.billNumber}</p><p className="text-[11px] text-muted-foreground">{bill.paymentStatus}</p></td>
                     <td className="px-5 py-3.5 text-muted-foreground">{bill.billingPeriod}</td>
-                    <td className="px-5 py-3.5 text-muted-foreground">{bill.flat || "—"}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{bill.flat || ""}</td>
                     <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">{formatINRFromPaise(bill.totalPayablePaise)}</td>
                     <td className="px-5 py-3.5 text-muted-foreground">{formatDate(bill.dueDate)}</td>
                     <td className="px-5 py-3.5"><StatusBadge variant={billVariant(bill.status)} size="sm">{bill.status}</StatusBadge></td>
-                    <td className="px-5 py-3.5 text-muted-foreground max-w-[220px] truncate" title={bill.reason || ""}>{bill.reason || "—"}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground max-w-[220px] truncate" title={bill.reason || ""}>{bill.reason || ""}</td>
                     <td className="px-5 py-3.5 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); openEdit(bill); }} className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted">Edit</button></td>
                   </tr>
                 ))}

@@ -6,9 +6,9 @@ import {
   RefreshCw,
   Lock,
   Unlock,
-  ChevronLeft,
   Users,
 } from "lucide-react";
+import BackButton from "@/app/components/ui/BackButton";
 
 type FinancialPeriod = {
   _id: string;
@@ -59,7 +59,7 @@ type SocietyFinancialsData = {
 };
 
 function formatDate(dateStr: string | null) {
-  if (!dateStr) return "—";
+  if (!dateStr) return "";
   return new Date(dateStr).toLocaleString("en-IN", {
     year: "numeric",
     month: "short",
@@ -177,12 +177,7 @@ export default function FinancialPeriodDetailPage({
     return (
       <div className="p-6 text-center text-red-600">
         <p>{error}</p>
-        <Link
-          href="/main-admin/societies"
-          className="mt-4 inline-block text-sm text-primary hover:underline"
-        >
-          ← Back to Societies
-        </Link>
+        <BackButton href="/main-admin/societies" label="Back to societies" className="mt-4" />
       </div>
     );
   }
@@ -201,12 +196,7 @@ export default function FinancialPeriodDetailPage({
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <Link
-            href={`/main-admin/societies/${societyId}/financials`}
-            className="text-sm text-gray-500 hover:underline mb-2 inline-block flex items-center gap-1"
-          >
-            <ChevronLeft className="h-4 w-4" /> Back to Financials
-          </Link>
+          <BackButton href={`/main-admin/societies/${societyId}/financials`} label="Back to financials" />
           <h1 className="text-2xl font-bold text-gray-900">
             {formatPeriod(period)} - Financial Period
           </h1>
@@ -274,7 +264,7 @@ export default function FinancialPeriodDetailPage({
             </div>
             <div className="flex justify-between">
               <span className="text-gray-500">Locked By:</span>
-              <span className="text-gray-900">{period.lockedBy || "—"}</span>
+              <span className="text-gray-900">{period.lockedBy || ""}</span>
             </div>
             {period.lockReason && (
               <div className="flex justify-between">

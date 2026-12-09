@@ -85,10 +85,10 @@ export default function HistoryTable({ history }: HistoryTableProps) {
                     )}
                   </td>
                   <td className="px-5 py-3.5 text-muted-foreground">
-                    {record.paidAt ? formatDate(record.paidAt) : "—"}
+                    {record.paidAt ? formatDate(record.paidAt) : ""}
                   </td>
                   <td className="px-5 py-3.5 capitalize text-muted-foreground">
-                    {record.paymentMethod?.replace("_", " ") ?? "—"}
+                    {record.paymentMethod?.replace("_", " ") ?? ""}
                   </td>
                   <td className="px-5 py-3.5">
                     <StatusBadge

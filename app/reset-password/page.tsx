@@ -1,0 +1,13 @@
+"use client";
+
+import Link from "next/link";
+import { FormEvent, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import AuthShell from "@/app/components/ui/AuthShell";
+
+export default function ResetPasswordPage() {
+  const params = useSearchParams(); const token = params.get("token") ?? "";
+  const [password, setPassword] = useState(""); const [confirm, setConfirm] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
+  async function submit(event: FormEvent) { event.preventDefault(); setError(""); setMessage(""); if (password !== confirm) { setError("Passwords do not match."); return; } setLoading(true); try { const response = await fetch("/api/users/reset-password", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, newPassword: password }) }); const data = await response.json(); if (!response.ok) throw new Error(data.message || "Reset failed."); setMessage(data.message); } catch (caught) { setError(caught instanceof Error ? caught.message : "Reset failed."); } finally { setLoading(false); } }
+  return <AuthShell><h1 className="text-[30px] font-semibold tracking-[-0.035em] text-foreground">Choose a new password</h1><p className="mt-2 text-sm leading-relaxed text-muted-foreground">Use at least 8 characters with letters and numbers.</p>{error && <p className="mt-5 rounded-xl bg-destructive/10 px-3 py-3 text-xs text-destructive">{error}</p>}{message ? <div className="mt-6"><p className="rounded-xl bg-emerald-500/10 px-3 py-3 text-xs text-emerald-700">{message}</p><Link href="/login" className="mt-5 block text-center text-xs text-primary hover:underline">Return to sign in</Link></div> : <form onSubmit={submit} className="mt-7 space-y-4"><label className="block"><span className="mb-1.5 block text-xs font-medium">New password</span><input className="h-11 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm outline-none focus:border-primary" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} /></label><label className="block"><span className="mb-1.5 block text-xs font-medium">Confirm password</span><input className="h-11 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm outline-none focus:border-primary" type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} required minLength={8} /></label><button className="h-11 w-full rounded-[10px] bg-primary text-sm font-medium text-primary-foreground disabled:opacity-60" disabled={loading || !token}>{loading ? "Updating..." : "Update password"}</button></form>}</AuthShell>;
+}

@@ -449,7 +449,7 @@ function MobileDashboard({
                     {m.userId?.name ?? "Member"}
                   </p>
                   <p className="text-[11px] text-muted-foreground truncate">
-                    {new Date(m.dueDate).toLocaleDateString()} • Flat {m.userId?.flat ?? "—"}
+                    {new Date(m.dueDate).toLocaleDateString()} • Flat {m.userId?.flat ?? ""}
                   </p>
                 </div>
                 <div className="text-right">
@@ -815,7 +815,7 @@ function MobileMembers({
                   {m.name}
                 </td>
                 <td className="px-4 py-3 text-sm text-muted-foreground truncate">
-                  {m.flat ?? "—"}
+                  {m.flat ?? ""}
                 </td>
                 <td className="px-4 py-3">
                   <span
@@ -957,7 +957,7 @@ function MobileAdminSection({
                         {m.name}
                       </p>
                       <p className="text-[11px] text-muted-foreground truncate">
-                        Flat {m.flat ?? "—"} • {m.role}
+                        Flat {m.flat ?? ""} • {m.role}
                       </p>
                     </div>
                     {canManage && m.role !== "owner" ? (

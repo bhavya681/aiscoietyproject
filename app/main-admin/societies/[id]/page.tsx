@@ -184,7 +184,7 @@ async function getBills(societyId: string) {
   return bills.map((bill) => ({
     ...bill,
     _id: String(bill._id),
-    flat: flatMap.get(String(bill.userId)) || "—",
+    flat: flatMap.get(String(bill.userId)) || "",
     totalPayable: formatINRFromPaise(bill.totalPayablePaise),
     outstanding: formatINRFromPaise(bill.outstandingPaise),
     principal: formatINRFromPaise(bill.principalPaise),
@@ -222,9 +222,9 @@ async function getPayments(societyId: string) {
   return payments.map((payment) => ({
     ...payment,
     _id: String(payment._id),
-    flat: flatMap.get(String(payment.userId)) || "—",
+    flat: flatMap.get(String(payment.userId)) || "",
     amount: formatINRFromPaise(payment.amountPaise),
-    billNumber: payment.billId ? billMap.get(String(payment.billId)) || "—" : "Legacy",
+    billNumber: payment.billId ? billMap.get(String(payment.billId)) || "" : "Legacy",
     createdAt: payment.createdAt?.toISOString?.() || payment.createdAt,
     status: payment.status,
     reversed: !!payment.reversedAt,

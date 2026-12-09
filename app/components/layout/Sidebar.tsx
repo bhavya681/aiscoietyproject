@@ -15,6 +15,7 @@ import {
   Shield,
   TrendingUp,
   User,
+  Home,
   Wrench,
   X,
 } from "lucide-react";
@@ -34,10 +35,12 @@ const WORKSPACE_NAVIGATION = [
 const SUPPORT_NAVIGATION = [
   { name: "AI assistant", href: "/ai", icon: Bot },
   { name: "Profile", href: "/profile", icon: User },
+  { name: "My flats", href: "/my-flats", icon: Home },
 ] as const;
 
 const ADMIN_NAVIGATION = [
   { name: "Society Admin", href: "/admin", icon: Shield },
+  { name: "Society structure", href: "/society-management", icon: Building2 },
   { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
 ] as const;
 

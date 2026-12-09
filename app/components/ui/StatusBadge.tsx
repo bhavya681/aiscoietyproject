@@ -2,7 +2,7 @@ import { cn } from "@/app/lib/utils";
 
 export interface StatusBadgeProps
   extends React.HTMLAttributes<HTMLSpanElement> {
-  variant?: "default" | "secondary" | "outline" | "success" | "warning" | "danger" | "info";
+  variant?: "default" | "secondary" | "outline" | "success" | "warning" | "danger" | "info" | "neutral";
   size?: "sm" | "md";
 }
 
@@ -15,6 +15,7 @@ const VARIANTS: Record<NonNullable<StatusBadgeProps["variant"]>, string> = {
   danger:
     "bg-destructive/10 text-destructive ring-1 ring-inset ring-destructive/20",
   info: "bg-primary/10 text-primary ring-1 ring-inset ring-primary/15",
+  neutral: "bg-muted text-muted-foreground",
 };
 
 const SIZES: Record<NonNullable<StatusBadgeProps["size"]>, string> = {

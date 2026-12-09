@@ -142,13 +142,13 @@ export function formatCurrency(amount: number): string {
 
 export function formatDateTime(value?: string | null): string {
   if (!value) {
-    return "-";
+    return "";
   }
 
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "-";
+    return "";
   }
 
   return date.toLocaleString("en-IN", {
@@ -162,13 +162,13 @@ export function formatDateTime(value?: string | null): string {
 
 export function formatDate(value?: string | Date | null): string {
   if (!value) {
-    return "-";
+    return "";
   }
 
   const date = value instanceof Date ? value : new Date(value);
 
   if (Number.isNaN(date.getTime())) {
-    return "-";
+    return "";
   }
 
   return date.toLocaleDateString("en-IN", {

@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowLeft, Printer } from "lucide-react";
+import { AlertCircle, Printer } from "lucide-react";
 
 import AppShell from "../../../components/layout/AppShell";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
+import BackButton from "@/app/components/ui/BackButton";
 import {
   formatCurrency,
   formatDate,
@@ -68,13 +68,7 @@ export default function InvoicePage() {
   return (
     <AppShell>
       <div className="mx-auto max-w-4xl space-y-6">
-        <Link
-          href="/maintenance"
-          className="no-print inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to maintenance
-        </Link>
+        <div className="no-print"><BackButton href="/maintenance" label="Back to maintenance" /></div>
 
         <PageHeader
           eyebrow="Billing document"
@@ -195,7 +189,7 @@ export default function InvoicePage() {
                 <InvoiceMeta
                   label="Method"
                   value={
-                    data.maintenance.paymentMethod?.replace("_", " ") ?? "—"
+                    data.maintenance.paymentMethod?.replace("_", " ") ?? ""
                   }
                   capitalize
                 />

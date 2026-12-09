@@ -1,0 +1,20 @@
+import type { NextRequest } from "next/server";
+import { apiError, apiSuccess } from "@/app/lib/apiResponse";
+import { requireSocietyAdmin } from "@/app/lib/society";
+import Wing from "@/app/models/Wing";
+import Flat from "@/app/models/Flat";
+import { validId } from "@/app/lib/hierarchy";
+import { writeAuditLog } from "@/app/lib/audit";
+
+type Ctx = { params: Promise<{ wingId: string }> };
+
+export async function POST(request: NextRequest, { params }: Ctx) {
+  const gate = await requireSocietyAdmin(request); if (!gate.ok) return gate.response;
+  const { wingId } = await params; if (!validId(wingId)) return apiError("Invalid wing id.", 400);
+  const wing = await Wing.findOne({ _id: wingId, societyId: gate.context.societyId }); if (!wing) return apiError("Wing not found.", 404);
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const input = Array.isArray(body?.flats) ? body.flats : [body];
+  if (!input.length || input.some((item) => !item || typeof item.number !== "string" || !item.number.trim() || typeof item.bhkType !== "string" || !item.bhkType.trim())) return apiError("Each flat needs a number and BHK type.", 400);
+  const documents = input.map((item) => ({ societyId: gate.context.societyId, buildingId: String(wing.buildingId), wingId, number: String(item.number).trim(), bhkType: String(item.bhkType).trim(), carpetArea: typeof item.carpetArea === "number" && item.carpetArea >= 0 ? item.carpetArea : null, status: "vacant" }));
+  try { const flats = await Flat.insertMany(documents, { ordered: true }); for (const flat of flats) await writeAuditLog({ societyId: gate.context.societyId, actorId: gate.context.auth.userId, action: "flat.created", entityType: "Flat", entityId: String(flat._id), after: flat.toObject() }); return apiSuccess({ flats }, "Flat(s) created.", 201); } catch (error) { if ((error as { code?: number })?.code === 11000) return apiError("A flat number already exists in this wing.", 409); return apiError("Internal server error.", 500); }
+}

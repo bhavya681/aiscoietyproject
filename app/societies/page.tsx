@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
-  ArrowRight,
   Building2,
   CheckCircle2,
   Copy,
@@ -15,6 +14,7 @@ import {
 
 import AppShell from "../components/layout/AppShell";
 import PageHeader from "@/app/components/ui/PageHeader";
+import BackButton from "@/app/components/ui/BackButton";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import type { SocietySummary } from "@/app/lib/types";
@@ -217,13 +217,7 @@ export default function SocietiesPage() {
           title="Societies"
           description="Create a society, join one with an invite code, and switch between the communities you belong to."
           action={
-            <Link
-              href="/dashboard"
-              className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              Back to dashboard
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
+            <BackButton href="/dashboard" label="Back to dashboard" />
           }
         />
 

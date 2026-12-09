@@ -112,9 +112,9 @@ async function getReversalsData(searchParams: URLSearchParams) {
     },
     payment: {
       _id: String(a.paymentId),
-      transactionId: paymentMap.get(String(a.paymentId)) || "—",
+      transactionId: paymentMap.get(String(a.paymentId)) || "",
     },
-    bill: { _id: String(a.billId), billNumber: billMap.get(String(a.billId)) || "—" },
+    bill: { _id: String(a.billId), billNumber: billMap.get(String(a.billId)) || "" },
     user: userMap.get(String(a.userId)) || { name: "Unknown", email: "unknown" },
     reversedAt: a.reversedAt,
     reversalReason: a.reversalReason ?? "",
@@ -165,7 +165,7 @@ export default async function ReversalsPage({ searchParams }: { searchParams: Pr
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "allocation", header: "Allocation", mobileLabel: "Allocation", render: (row: ReversalRow) => (
       <div>
         <p className="font-mono text-[11px]">{row.allocation._id.slice(-8)}</p>
@@ -179,13 +179,13 @@ export default async function ReversalsPage({ searchParams }: { searchParams: Pr
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: ReversalRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
-    ) : "—" },
+    ) : "" },
     { key: "reversedAt", header: "Reversed", mobileLabel: "Reversed", render: (row: ReversalRow) => formatDate(row.reversedAt) },
     { key: "reversalReason", header: "Reason", render: (row: ReversalRow) => <span className="max-w-xs truncate">{row.reversalReason}</span>, hidden: true, breakpoint: "md" as const },
     { key: "reversedBy", header: "Reversed By", render: (row: ReversalRow) => row.reversedBy ? (
@@ -193,7 +193,7 @@ export default async function ReversalsPage({ searchParams }: { searchParams: Pr
         <p className="font-medium text-foreground">{row.reversedBy.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.reversedBy.email}</p>
       </div>
-    ) : "—", hidden: true, breakpoint: "md" as const },
+    ) : "", hidden: true, breakpoint: "md" as const },
     { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: ReversalRow) => (
       <Link
         href={`/main-admin/reversals/${row._id}`}

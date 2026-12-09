@@ -332,7 +332,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
       <Link href={`/main-admin/societies/${row.societyId}`} className="font-medium text-foreground hover:underline">
         {row.societyName}
       </Link>
-    ) : "—", hidden: true, breakpoint: "md" as const },
+    ) : "", hidden: true, breakpoint: "md" as const },
     { key: "actor", header: "Actor", render: (row: ActivityRow) => row.actorName ? (
       <div>
         <p className="font-medium text-foreground">{row.actorName}</p>

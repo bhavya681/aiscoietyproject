@@ -31,15 +31,26 @@ export async function apiFetch<T = unknown>(
 ): Promise<T> {
   const { body, headers, ...rest } = options;
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-    ...rest,
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...headers,
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    credentials: "same-origin",
-  });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("societyai:request", { detail: { state: "start" } }));
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      ...rest,
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...headers,
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+    });
+  } finally {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("societyai:request", { detail: { state: "end" } }));
+    }
+  }
 
   let data: unknown = null;
 

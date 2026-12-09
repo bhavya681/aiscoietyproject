@@ -16,6 +16,13 @@ const MaintenanceSchema = new mongoose.Schema(
       default: null,
     },
 
+    // Optional hierarchy references keep legacy maintenance records valid.
+    flatId: { type: mongoose.Schema.Types.ObjectId, ref: "Flat", default: null },
+    associationId: { type: mongoose.Schema.Types.ObjectId, ref: "FlatMemberAssociation", default: null },
+    billingPeriod: { type: String, trim: true, default: "" },
+    rateConfigurationId: { type: mongoose.Schema.Types.ObjectId, ref: "MaintenanceConfiguration", default: null },
+    rateSnapshotPaise: { type: Number, min: 0, default: null },
+
     billId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Bill",
@@ -60,6 +67,10 @@ MaintenanceSchema.index({ userId: 1, dueDate: -1 });
 MaintenanceSchema.index({ societyId: 1, dueDate: -1 });
 MaintenanceSchema.index({ billId: 1 });
 MaintenanceSchema.index({ societyId: 1, status: 1, dueDate: 1 });
+MaintenanceSchema.index(
+  { societyId: 1, flatId: 1, billingPeriod: 1 },
+  { unique: true, partialFilterExpression: { flatId: { $type: "objectId" }, billingPeriod: { $type: "string", $gt: "" } } }
+);
 
 const Maintenance =
   mongoose.models.Maintenance ||

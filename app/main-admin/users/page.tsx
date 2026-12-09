@@ -220,7 +220,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       <Link href={`/main-admin/societies/${row.activeSociety._id}`} className="font-medium text-foreground hover:underline">
         {row.activeSociety.name} ({row.activeSociety.role})
       </Link>
-    ) : "—", hidden: true, breakpoint: "md" as const },
+    ) : "", hidden: true, breakpoint: "md" as const },
     { key: "societies", header: "Societies", mobileLabel: "Societies", render: (row: UserRow) => (
       <div className="flex flex-wrap gap-1">
         {row.societies.slice(0, 3).map((s) => (

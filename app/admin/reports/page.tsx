@@ -304,10 +304,10 @@ export default function AdminReportsPage() {
                       {memberOutstanding.map((member) => (
                         <tr key={member._id} className="transition-colors hover:bg-muted/25">
                           <td className="px-5 py-3.5"><p className="font-medium text-foreground">{member.name}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{member.email}</p></td>
-                          <td className="px-5 py-3.5 text-muted-foreground">{member.flat || "—"}</td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{member.flat || ""}</td>
                           <td className="px-5 py-3.5 text-right font-medium text-foreground tabular-nums">{formatINRFromPaise(member.totalOutstandingPaise)}</td>
-                          <td className="px-5 py-3.5 text-right">{member.overdueCount > 0 ? <StatusBadge variant="danger">{member.overdueCount} overdue</StatusBadge> : <span className="text-muted-foreground">—</span>}</td>
-                          <td className="px-5 py-3.5 text-muted-foreground">{member.oldestDueDate ? formatDate(member.oldestDueDate) : "—"}</td>
+                          <td className="px-5 py-3.5 text-right">{member.overdueCount > 0 ? <StatusBadge variant="danger">{member.overdueCount} overdue</StatusBadge> : <span className="text-muted-foreground"></span>}</td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{member.oldestDueDate ? formatDate(member.oldestDueDate) : ""}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -364,7 +364,7 @@ export default function AdminReportsPage() {
                               <td className="px-5 py-3.5 text-right tabular-nums text-foreground">{formatINRFromPaise(point.billed)}</td>
                               <td className="px-5 py-3.5 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{formatINRFromPaise(point.collected)}</td>
                               <td className="px-5 py-3.5 text-right tabular-nums text-red-600 dark:text-red-400">{formatINRFromPaise(point.outstanding)}</td>
-                              <td className="px-5 py-3.5 text-right tabular-nums text-muted-foreground">{point.count ?? "—"}</td>
+                              <td className="px-5 py-3.5 text-right tabular-nums text-muted-foreground">{point.count ?? ""}</td>
                             </tr>
                           ))}
                         </tbody>

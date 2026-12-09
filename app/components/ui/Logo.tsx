@@ -26,6 +26,7 @@ export const Logo = forwardRef<HTMLImageElement, LogoProps>(
           ref={ref}
           src={src}
           alt="SocietyAI"
+          decoding="async"
           className={cn(sizeClasses[size], "transition-opacity duration-200", variant === "light" && "invert")}
           {...props}
         />

@@ -22,6 +22,7 @@ export type AuthUser = {
    */
   societyId?: string;
   societyRole?: "owner" | "admin" | "resident";
+  sessionVersion?: number;
 };
 
 function getJwtSecret(): string {
@@ -54,7 +55,7 @@ function getJwtExpiresIn(): jwt.SignOptions["expiresIn"] {
 
 export function signAuthToken(user: AuthUser): string {
   return jwt.sign(
-    { userId: user.userId, role: user.role, platformAdmin: user.platformAdmin ?? false },
+    { userId: user.userId, role: user.role, platformAdmin: user.platformAdmin ?? false, sessionVersion: user.sessionVersion ?? 0 },
     getJwtSecret(),
     { expiresIn: getJwtExpiresIn() }
   );
@@ -86,6 +87,7 @@ export function verifyAuthToken(token: string | undefined): AuthUser | null {
       userId: decoded.userId,
       role: decoded.role as AuthRole,
       platformAdmin: Boolean(decoded.platformAdmin),
+      sessionVersion: typeof decoded.sessionVersion === "number" ? decoded.sessionVersion : 0,
     };
   } catch {
     return null;

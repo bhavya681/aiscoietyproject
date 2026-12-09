@@ -66,6 +66,7 @@ export async function POST(request: NextRequest) {
     const token = signAuthToken({
       userId: user._id.toString(),
       role: user.role,
+      sessionVersion: user.sessionVersion ?? 0,
     });
 
     /**

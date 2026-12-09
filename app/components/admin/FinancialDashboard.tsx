@@ -184,7 +184,7 @@ export default function FinancialDashboard() {
           value={
             data.incoming.bills > 0
               ? `${((data.incoming.bills / (data.incoming.bills + data.incoming.maintenance)) * 100).toFixed(1)}%`
-              : "—"
+              : ""
           }
           detail="Bills vs total billed"
           icon={<TrendingUp className="h-5 w-5 text-blue-500" />}

@@ -37,7 +37,7 @@ type AuditLogResponse = {
 };
 
 function shortId(value: string) {
-  if (!value) return "—";
+  if (!value) return "";
   return value.length > 12 ? `${value.slice(0, 8)}…${value.slice(-4)}` : value;
 }
 
@@ -62,7 +62,7 @@ function summarize(log: AuditLog) {
     return parts.length ? parts.join(" · ") : "Bill details updated";
   }
   if (log.reason) return log.reason;
-  return "—";
+  return "";
 }
 
 export default function AuditLogPanel({
@@ -267,7 +267,7 @@ export default function AuditLogPanel({
                       <p className="text-[10px]">{log.actorEmail || shortId(log.actorId)}</p>
                     </td>
                     <td className="px-5 py-3.5 text-muted-foreground">
-                      <p className="text-[10px]">Req: {log.requestId ? shortId(log.requestId) : "—"}</p>
+                      <p className="text-[10px]">Req: {log.requestId ? shortId(log.requestId) : ""}</p>
                       <p className="text-[10px]">Actor ID: {shortId(log.actorId)}</p>
                     </td>
                   </tr>

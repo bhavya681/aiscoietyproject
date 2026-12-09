@@ -181,7 +181,7 @@ export default function MaintenancePage() {
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2.5">
                     <p className="text-[38px] font-semibold leading-none tracking-[-0.04em] text-foreground tabular-nums">
-                      {loading ? "—" : formatCurrency(data?.totalPending ?? 0)}
+                      {loading ? "" : formatCurrency(data?.totalPending ?? 0)}
                     </p>
                     <StatusBadge variant={isPending ? "warning" : "success"} size="sm">
                       {isPending ? "Dues active" : "All clear"}

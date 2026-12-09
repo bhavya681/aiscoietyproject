@@ -93,9 +93,9 @@ async function getWaiversData(searchParams: URLSearchParams) {
   const data = waivers.map((w) => ({
     _id: String(w._id),
     society: societyMap.get(String(w.societyId)) || { name: "Unknown", slug: "unknown" },
-    bill: { _id: String(w.billId), billNumber: billMap.get(String(w.billId)) || "—" },
+    bill: { _id: String(w.billId), billNumber: billMap.get(String(w.billId)) || "" },
     user: userMap.get(String(w.userId)) || { name: "Unknown", email: "unknown" },
-    calculation: w.calculationId ? { _id: String(w.calculationId), reference: calcMap.get(String(w.calculationId)) || "—" } : null,
+    calculation: w.calculationId ? { _id: String(w.calculationId), reference: calcMap.get(String(w.calculationId)) || "" } : null,
     amount: formatINRFromPaise(w.amountPaise),
     amountPaise: w.amountPaise,
     reason: w.reason ?? "",
@@ -148,21 +148,21 @@ export default async function WaiversPage({ searchParams }: { searchParams: Prom
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "bill", header: "Bill", mobileLabel: "Bill", render: (row: WaiverRow) => row.bill && row.society ? (
       <Link href={`/main-admin/societies/${row.society._id}/financials`} className="font-medium text-foreground hover:underline">
         {row.bill.billNumber}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: WaiverRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
-    ) : "—" },
+    ) : "" },
     { key: "calculation", header: "Calculation", render: (row: WaiverRow) => row.calculation ? (
       <span className="font-mono text-[11px] text-muted-foreground">{row.calculation.reference}</span>
-    ) : "—", hidden: true, breakpoint: "md" as const },
+    ) : "", hidden: true, breakpoint: "md" as const },
     { key: "amount", header: "Amount", mobileLabel: "Amount", render: (row: WaiverRow) => <span className="font-medium tabular-nums text-destructive">{row.amount}</span> },
     { key: "reason", header: "Reason", mobileLabel: "Reason", render: (row: WaiverRow) => <span className="max-w-xs truncate">{row.reason}</span> },
     { key: "actor", header: "Approved By", render: (row: WaiverRow) => row.actor ? (
@@ -170,7 +170,7 @@ export default async function WaiversPage({ searchParams }: { searchParams: Prom
         <p className="font-medium text-foreground">{row.actor.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.actor.email}</p>
       </div>
-    ) : "—", hidden: true, breakpoint: "md" as const },
+    ) : "", hidden: true, breakpoint: "md" as const },
     { key: "createdAt", header: "Date", mobileLabel: "Date", render: (row: WaiverRow) => formatDate(row.createdAt) },
     { key: "actions", header: "Actions", mobileLabel: "View", className: "text-right", render: (row: WaiverRow) => (
       <Link

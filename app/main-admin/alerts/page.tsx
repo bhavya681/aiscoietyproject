@@ -291,7 +291,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: Promi
     ) : "Platform-wide", hidden: true, breakpoint: "md" as const },
     { key: "relatedEntityType", header: "Related", render: (row: AlertRow) => row.relatedEntityType ? (
       <span className="font-mono text-[11px]">{row.relatedEntityType}</span>
-    ) : "—", hidden: true, breakpoint: "lg" as const },
+    ) : "", hidden: true, breakpoint: "lg" as const },
     { key: "acknowledged", header: "Status", mobileLabel: "Status", render: (row: AlertRow) => (
       <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         row.acknowledged ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"

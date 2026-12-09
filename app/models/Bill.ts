@@ -17,6 +17,16 @@ const BillSchema = new mongoose.Schema(
       ref: "Membership",
       default: null,
     },
+    flatId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Flat",
+      default: null,
+    },
+    associationId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "FlatMemberAssociation",
+      default: null,
+    },
     flat: {
       type: String,
       default: "",
@@ -176,6 +186,10 @@ const BillSchema = new mongoose.Schema(
 BillSchema.index({ societyId: 1, status: 1, dueDate: 1 });
 BillSchema.index({ societyId: 1, billingPeriod: 1 });
 BillSchema.index({ societyId: 1, outstandingPaise: 1 });
+BillSchema.index(
+  { societyId: 1, flatId: 1, billingPeriod: 1 },
+  { unique: true, partialFilterExpression: { flatId: { $type: "objectId" }, billingPeriod: { $type: "string", $gt: "" } } }
+);
 
 
 const Bill =

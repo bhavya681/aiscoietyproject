@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
+import BackButton from "@/app/components/ui/BackButton";
 
 type FinancialPeriod = {
   _id: string;
@@ -103,7 +103,6 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
   async function handleRequestOverride(periodId: string) {
     setSubmitting(true);
     try {
-      const { id } = await params;
       const res = await fetch(`/api/platform/financial-periods/override/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -128,7 +127,7 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
   }
 
   function formatDate(dateStr: string | null) {
-    if (!dateStr) return "—";
+    if (!dateStr) return "";
     return new Date(dateStr).toLocaleString("en-IN", {
       year: "numeric",
       month: "short",
@@ -187,9 +186,7 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <Link href="/main-admin/societies" className="text-sm text-gray-500 hover:underline mb-2 inline-block">
-            ← Back to Societies
-          </Link>
+          <BackButton href="/main-admin/societies" label="Back to societies" />
           <h1 className="text-2xl font-bold text-gray-900">{data.society.name} - Financial Management</h1>
           <p className="text-gray-500">Financial periods, locks, and override requests</p>
         </div>
@@ -247,8 +244,8 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
                   </td>
                   <td className="px-4 py-3">{getStatusBadge(period.status)}</td>
                   <td className="px-4 py-3">{formatDate(period.lockedAt)}</td>
-                  <td className="px-4 py-3">{period.lockedBy || "—"}</td>
-                  <td className="px-4 py-3 max-w-xs truncate">{period.lockReason || "—"}</td>
+                  <td className="px-4 py-3">{period.lockedBy || ""}</td>
+                  <td className="px-4 py-3 max-w-xs truncate">{period.lockReason || ""}</td>
                   <td className="px-4 py-3">
                     {period.overrideRequestedAt ? (
                       <>
@@ -328,7 +325,7 @@ export default function SocietyFinancialsPage({ params }: { params: Promise<{ id
                     <td className="px-4 py-3 max-w-xs truncate" title={req.reason}>{req.reason}</td>
                     <td className="px-4 py-3">{getStatusBadge(req.status)}</td>
                     <td className="px-4 py-3">
-                      {req.reviewedBy ? `${req.reviewedBy.name} (${req.reviewedBy.email})` : "—"}
+                      {req.reviewedBy ? `${req.reviewedBy.name} (${req.reviewedBy.email})` : ""}
                     </td>
                     <td className="px-4 py-3">{formatDate(req.expiresAt)}</td>
                     <td className="px-4 py-3">{req.useCount} / {req.maxUses}</td>

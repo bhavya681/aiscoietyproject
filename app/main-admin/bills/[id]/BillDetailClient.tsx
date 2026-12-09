@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
-  ChevronLeft,
   Edit,
   X,
   DollarSign,
@@ -13,6 +11,7 @@ import {
 import { formatINRFromPaise } from "@/app/lib/money";
 import { formatDate } from "@/app/lib/types";
 import StatCard from "@/app/components/main-admin/StatCard";
+import BackButton from "@/app/components/ui/BackButton";
 
 type BillDetail = {
   _id: string;
@@ -114,12 +113,7 @@ export default function BillDetailClient({ initialBill, billId }: BillDetailClie
     return (
       <div className="p-6 text-center text-red-600">
         <p>Bill not found.</p>
-        <Link
-          href="/main-admin/bills"
-          className="mt-4 inline-block text-sm text-primary hover:underline"
-        >
-          ← Back to Bills
-        </Link>
+        <BackButton href="/main-admin/bills" label="Back to bills" className="mt-4" />
       </div>
     );
   }
@@ -127,12 +121,7 @@ export default function BillDetailClient({ initialBill, billId }: BillDetailClie
   return (
     <div className="space-y-6 lg:space-y-8">
       <div className="flex items-center justify-between">
-        <Link
-          href="/main-admin/bills"
-          className="text-sm text-gray-500 hover:underline mb-2 inline-block flex items-center gap-1"
-        >
-          <ChevronLeft className="h-4 w-4" /> Back to Bills
-        </Link>
+        <BackButton href="/main-admin/bills" label="Back to bills" />
         <div className="flex items-center gap-2">
           {bill.status === "paid" ? (
             <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-emerald-100 text-emerald-800">
@@ -261,13 +250,13 @@ export default function BillDetailClient({ initialBill, billId }: BillDetailClie
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Resident</p>
                 <p className="mt-1 font-medium text-foreground">
-                  {bill.userName || "—"}
+                  {bill.userName || ""}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">{bill.userEmail || "—"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{bill.userEmail || ""}</p>
               </div>
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Flat</p>
-                <p className="mt-1 font-medium text-foreground">{bill.flat || "—"}</p>
+                <p className="mt-1 font-medium text-foreground">{bill.flat || ""}</p>
               </div>
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Billing Period</p>

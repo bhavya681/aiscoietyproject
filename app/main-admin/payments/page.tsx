@@ -136,8 +136,8 @@ async function getPaymentsData(searchParams: URLSearchParams) {
   const data = payments.map((payment) => {
     const society = payment.societyId ? societyMap.get(String(payment.societyId)) : null;
     const user = userMap.get(String(payment.userId));
-    const flat = payment.societyId ? flatMap.get(`${payment.societyId}:${payment.userId}`) : "—";
-    const billNumber = payment.billId ? billMap.get(String(payment.billId)) || "—" : "Legacy";
+    const flat = payment.societyId ? flatMap.get(`${payment.societyId}:${payment.userId}`) : "";
+    const billNumber = payment.billId ? billMap.get(String(payment.billId)) || "" : "Legacy";
 
     return {
       _id: String(payment._id),
@@ -209,13 +209,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: PaymentRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
-    ) : "—" },
+    ) : "" },
     { key: "flat", header: "Flat", hidden: true, breakpoint: "md" as const },
     { key: "amount", header: "Amount", mobileLabel: "Amount", render: (row: PaymentRow) => <span className="font-medium tabular-nums">{row.amount}</span> },
     { key: "paymentMethod", header: "Method", hidden: true, breakpoint: "lg" as const },

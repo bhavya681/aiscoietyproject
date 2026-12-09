@@ -152,6 +152,39 @@ export async function logout(): Promise<{ message: string }> {
   return data;
 }
 
+/* Multi-building society and flat assignments */
+
+export type SocietyHierarchy = {
+  _id: string;
+  name: string;
+  active: boolean;
+  wings: { _id: string; name: string; flats: { _id: string; number: string; bhkType: string; status: string }[] }[];
+};
+
+export async function getSocietyHierarchy() {
+  return request<{ hierarchy: SocietyHierarchy[] }>("/api/society-structure");
+}
+
+export async function getMyFlats() {
+  return request<{ flats: unknown[]; associations?: unknown[]; bills: unknown[]; maintenance: unknown[] }>("/api/my-flats");
+}
+
+export async function selectActiveFlat(flatId: string) {
+  return request<{ activeFlatId: string }>("/api/my-flats/active", { method: "POST", body: { flatId } });
+}
+
+export async function submitFlatAssociation(flatId: string, relationship: "owner" | "tenant" | "family_member" | "authorized_occupant") {
+  return request("/api/flat-associations", { method: "POST", body: { flatId, relationship } });
+}
+
+export async function getFlatAssociationRequests() {
+  return request<{ associations: unknown[] }>("/api/flat-associations");
+}
+
+export async function requestPasswordReset(email: string) {
+  return request("/api/users/reset-password", { method: "POST", body: { email } });
+}
+
 export type SignupInput = {
   name: string;
   email: string;

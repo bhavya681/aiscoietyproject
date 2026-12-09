@@ -318,7 +318,7 @@ function TableView({ props }: ViewProps) {
                 className="transition-colors hover:bg-muted/20"
               >
                 {columns.map((_, columnIndex) => {
-                  const value = row[columnIndex] || "—";
+                  const value = row[columnIndex] || "";
 
                   return (
                     <td
@@ -348,7 +348,7 @@ function TableView({ props }: ViewProps) {
               >
                 <span className="text-muted-foreground">{column}</span>
                 <span className="text-right font-medium text-foreground">
-                  <StatusValue value={row[columnIndex] || "—"} />
+                  <StatusValue value={row[columnIndex] || ""} />
                 </span>
               </div>
             ))}

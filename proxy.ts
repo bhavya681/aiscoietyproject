@@ -25,6 +25,12 @@ export function proxy(request: NextRequest) {
 
   const user = verifyAuthToken(getRequestToken(request));
 
+  // Password recovery starts unauthenticated; the PATCH handler validates the
+  // single-use token itself.
+  if (pathname === "/api/users/reset-password" && (request.method === "POST" || request.method === "PATCH")) {
+    return NextResponse.next();
+  }
+
   // A signed-in user has no reason to see the login or signup screen.
   if (pathname === "/login" || pathname === "/signup") {
     return user
@@ -67,10 +73,18 @@ export const config = {
     "/api/billing/:path*",
     "/api/audit-logs/:path*",
     "/api/admin/:path*",
+    "/api/flat-associations/:path*",
+    "/api/my-flats",
+    "/api/my-flats/:path*",
+    "/api/society-structure/:path*",
+    "/api/maintenance-config",
+    "/api/society-admin-transfer",
     // Protected pages
     "/dashboard/:path*",
     "/maintenance/:path*",
     "/profile/:path*",
+    "/my-flats/:path*",
+    "/society-management/:path*",
     "/societies",
     "/societies/:path*",
     "/admin/:path*",

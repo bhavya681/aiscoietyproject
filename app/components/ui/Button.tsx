@@ -54,6 +54,7 @@ export default function Button({
         className
       )}
       disabled={isDisabled}
+      aria-busy={loading || undefined}
       {...props}
     >
       {loading && (

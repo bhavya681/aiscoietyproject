@@ -149,7 +149,7 @@ export default function DashboardPage() {
           />
           <Metric
             label="Latest receipt"
-            value={lastPayment ? formatCurrency(lastPayment.monthlyAmount) : "—"}
+            value={lastPayment ? formatCurrency(lastPayment.monthlyAmount) : ""}
             detail={
               lastPayment
                 ? `${formatDate(
@@ -330,7 +330,7 @@ function Metric({
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
       </div>
       <p className="mt-2.5 truncate text-[23px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">
-        {loading ? "—" : value}
+        {loading ? "" : value}
       </p>
       <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
         {loading ? "Loading account details..." : detail}

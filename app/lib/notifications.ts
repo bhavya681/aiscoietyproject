@@ -46,6 +46,11 @@ async function sendEmail(userId: string, title: string, message: string): Promis
   }
 }
 
+/** Account email used by security workflows that do not have a society. */
+export async function sendAccountEmail(email: string, title: string, message: string) {
+  return sendEmail(email, title, message);
+}
+
 async function sendWhatsApp(userId: string, title: string, message: string): Promise<{ sent: boolean; error?: string }> {
   try {
     const provider = process.env.WHATSAPP_PROVIDER || "console";
@@ -137,7 +142,10 @@ export async function notifyUserBestEffort(payload: NotificationPayload): Promis
   
   await writeAuditLog({
     societyId: payload.societyId,
-    actorId: "system",
+    // AuditLog.actorId is an ObjectId. Use the notified account as the
+    // technical actor for system-generated notifications rather than writing
+    // an invalid sentinel value.
+    actorId: payload.userId,
     action: "notification.sent",
     entityType: "Notification",
     entityId: notificationId ?? idempotencyKey,

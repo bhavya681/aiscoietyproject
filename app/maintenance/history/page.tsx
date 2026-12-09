@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { AlertCircle, ArrowLeft } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 import AppShell from "../../components/layout/AppShell";
 import HistoryTable from "../../components/maintenance/HistoryTable";
 import PageHeader from "@/app/components/ui/PageHeader";
 import { apiFetch } from "@/app/lib/api";
+import BackButton from "@/app/components/ui/BackButton";
 import {
   formatCurrency,
   formatDate,
@@ -64,13 +64,7 @@ export default function MaintenanceHistoryPage() {
   return (
     <AppShell>
       <div className="w-full space-y-6 lg:space-y-8">
-        <Link
-          href="/maintenance"
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to maintenance
-        </Link>
+        <BackButton href="/maintenance" label="Back to maintenance" />
 
         <PageHeader
           eyebrow="Ledger archive"
@@ -108,7 +102,7 @@ export default function MaintenanceHistoryPage() {
             <Summary
               label="Latest payment"
               value={
-                latestPayment ? formatCurrency(latestPayment.monthlyAmount) : "—"
+                latestPayment ? formatCurrency(latestPayment.monthlyAmount) : ""
               }
               detail={
                 latestPayment

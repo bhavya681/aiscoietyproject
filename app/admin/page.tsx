@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
-  ArrowRight,
   Bell,
   BarChart2,
   CheckCircle2,
@@ -22,6 +21,7 @@ import BillingPanel from "@/app/components/admin/BillingPanel";
 import FinancialDashboard from "@/app/components/admin/FinancialDashboard";
 import NotificationPanel from "@/app/components/admin/NotificationPanel";
 import PageHeader from "@/app/components/ui/PageHeader";
+import BackButton from "@/app/components/ui/BackButton";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import { formatDate } from "@/app/lib/types";
@@ -411,9 +411,7 @@ export default function AdminPage() {
         <PageHeader eyebrow="Society administration" title="Society Admin" description="Only society owners and admins can manage members and billing." />
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
           <p className="text-sm text-foreground">You do not have access to this panel for the active society.</p>
-          <Link href="/dashboard" className="mt-4 inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground">
-            Back to dashboard
-          </Link>
+          <BackButton href="/dashboard" label="Back to dashboard" className="mt-4" />
         </div>
       </AppShell>
     );
@@ -459,10 +457,10 @@ export default function AdminPage() {
         </div>
 
         <section className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <StatCard label="Members" value={loading ? "—" : String(summary?.members ?? members.length)} detail="Active in this society" icon={<Users className="h-4 w-4" />} />
-          <StatCard label="Bills issued" value={loading ? "—" : String(billingStats?.total ?? 0)} detail="Across all periods" icon={<FileText className="h-4 w-4" />} />
-          <StatCard label="Outstanding" value={loading ? "—" : formatINRFromPaise((billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0))} detail="Bills + legacy records" icon={<AlertCircle className="h-4 w-4" />} tone={(billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0) > 0 ? "warning" : "success"} />
-          <StatCard label="Collected" value={loading ? "—" : formatINRFromPaise(billingStats?.collectedPaise ?? 0)} detail="Against generated bills" icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
+          <StatCard label="Members" value={loading ? "" : String(summary?.members ?? members.length)} detail="Active in this society" icon={<Users className="h-4 w-4" />} />
+          <StatCard label="Bills issued" value={loading ? "" : String(billingStats?.total ?? 0)} detail="Across all periods" icon={<FileText className="h-4 w-4" />} />
+          <StatCard label="Outstanding" value={loading ? "" : formatINRFromPaise((billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0))} detail="Bills + legacy records" icon={<AlertCircle className="h-4 w-4" />} tone={(billingStats?.outstandingPaise ?? 0) + (maintenanceStats?.outstandingPaise ?? 0) > 0 ? "warning" : "success"} />
+          <StatCard label="Collected" value={loading ? "" : formatINRFromPaise(billingStats?.collectedPaise ?? 0)} detail="Against generated bills" icon={<CheckCircle2 className="h-4 w-4" />} tone="success" />
         </section>
 
         {activeTab === "overview" && (
@@ -507,8 +505,8 @@ export default function AdminPage() {
                 <QuickAction label="Audit & notifications" desc="See who changed what" onClick={() => setActiveTab("logs")} icon={<Bell className="h-4 w-4" />} />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Total billed</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "—" : formatINRFromPaise(billingStats?.billedPaise ?? 0)}</p></div>
-                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Legacy maintenance open</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "—" : String(maintenanceStats?.open ?? 0)}</p></div>
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Total billed</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "" : formatINRFromPaise(billingStats?.billedPaise ?? 0)}</p></div>
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Legacy maintenance open</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "" : String(maintenanceStats?.open ?? 0)}</p></div>
               </div>
             </div>
           </div>
@@ -535,10 +533,10 @@ export default function AdminPage() {
                       return (
                         <tr key={member._id} className="transition-colors hover:bg-muted/25">
                           <td className="px-5 py-3.5"><div className="flex items-center gap-3"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold text-muted-foreground">{initials}</span><div className="min-w-0"><p className="truncate font-medium text-foreground">{member.name}</p><p className="truncate text-[11px] text-muted-foreground">{member.email}</p></div></div></td>
-                          <td className="px-5 py-3.5 text-muted-foreground">{member.flat || "—"}</td>
+                          <td className="px-5 py-3.5 text-muted-foreground">{member.flat || ""}</td>
                           <td className="px-5 py-3.5 text-muted-foreground">{formatDate(member.joinedAt)}</td>
                           <td className="px-5 py-3.5">{isOwner ? <StatusBadge variant="info" size="sm">Owner</StatusBadge> : (<select value={member.role} onChange={(e) => handleRoleChange(member._id, e.target.value as MembershipRole)} className="h-8 rounded-lg border border-border bg-card px-2 text-[11px] capitalize text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"><option value="resident">Resident</option><option value="admin">Admin</option></select>)}</td>
-                          <td className="px-5 py-3.5 text-right">{isOwner ? <span className="text-[11px] text-muted-foreground">—</span> : (<button type="button" onClick={() => handleRemoveMember(member._id, member.name)} aria-label={`Remove ${member.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>)}</td>
+                          <td className="px-5 py-3.5 text-right">{isOwner ? <span className="text-[11px] text-muted-foreground"></span> : (<button type="button" onClick={() => handleRemoveMember(member._id, member.name)} aria-label={`Remove ${member.name}`} className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"><Trash2 className="h-3.5 w-3.5" /></button>)}</td>
                         </tr>
                       );
                     })}
@@ -643,7 +641,7 @@ export default function AdminPage() {
                       />
                     </div>
                     <p className="mt-1 text-[10px] text-muted-foreground">
-                      Collection rate: {reports.collection ? `${reports.collection.collectionRate.toFixed(2)}%` : "—"}
+                      Collection rate: {reports.collection ? `${reports.collection.collectionRate.toFixed(2)}%` : ""}
                     </p>
                   </>
                 ) : (

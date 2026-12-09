@@ -29,6 +29,7 @@ export default function ProfilePage() {
   const [passwords, setPasswords] = useState({
     currentPassword: "",
     newPassword: "",
+    confirmPassword: "",
   });
   const [savingPassword, setSavingPassword] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -79,6 +80,12 @@ export default function ProfilePage() {
     setError("");
     setNotice("");
 
+    if (passwords.newPassword !== passwords.confirmPassword) {
+      setError("New password and confirmation do not match.");
+      setSavingPassword(false);
+      return;
+    }
+
     try {
       const data = await apiFetch<{ user: Profile }>("/users/update", {
         method: "PATCH",
@@ -106,10 +113,10 @@ export default function ProfilePage() {
     try {
       await apiFetch("/users/reset-password", {
         method: "PUT",
-        body: passwords,
+        body: { currentPassword: passwords.currentPassword, newPassword: passwords.newPassword },
       });
 
-      setPasswords({ currentPassword: "", newPassword: "" });
+      setPasswords({ currentPassword: "", newPassword: "", confirmPassword: "" });
       setNotice("Password changed successfully.");
     } catch (caught) {
       setError(
@@ -195,7 +202,7 @@ export default function ProfilePage() {
                   {profile?.name ?? "Resident"}
                 </h2>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {profile?.email ?? "—"}
+                  {profile?.email ?? ""}
                 </p>
                 <div className="mt-3">
                   <StatusBadge variant="info" size="sm" className="capitalize">
@@ -204,14 +211,14 @@ export default function ProfilePage() {
                 </div>
 
                 <div className="mt-5 space-y-3 border-t border-border/70 pt-4 text-xs">
-                  <InfoRow label="Email" value={profile?.email ?? "—"} />
+                  <InfoRow label="Email" value={profile?.email ?? ""} />
                   <InfoRow
                     label="Society"
                     value={profile?.activeSociety?.name ?? "No active society"}
                   />
                   <InfoRow
                     label="Role in society"
-                    value={profile?.activeSociety?.role ?? "—"}
+                    value={profile?.activeSociety?.role ?? ""}
                     capitalize
                   />
                   <InfoRow
@@ -334,6 +341,17 @@ export default function ProfilePage() {
                       setPasswords((previous) => ({
                         ...previous,
                         newPassword: value,
+                      }))
+                    }
+                  />
+                  <InputField
+                    label="Confirm new password"
+                    type="password"
+                    value={passwords.confirmPassword}
+                    onChange={(value) =>
+                      setPasswords((previous) => ({
+                        ...previous,
+                        confirmPassword: value,
                       }))
                     }
                   />

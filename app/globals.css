@@ -139,6 +139,22 @@
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 
+  button,
+  [role="button"],
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:focus-visible,
+  [role="button"]:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   /* Thin, subtle scrollbar */
   ::-webkit-scrollbar {
     width: 8px;
@@ -245,6 +261,19 @@
     animation: fade-in 0.45s ease-out both;
   }
 
+  .skeleton-shimmer {
+    position: relative;
+    overflow: hidden;
+    background-image: linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--muted) 100%, transparent) 0%,
+      color-mix(in srgb, var(--card) 65%, var(--muted)) 50%,
+      color-mix(in srgb, var(--muted) 100%, transparent) 100%
+    );
+    background-size: 220% 100%;
+    animation: skeleton-shimmer 1.4s ease-in-out infinite;
+  }
+
   .animate-fade-down {
     animation: fade-down 0.35s ease-out both;
   }
@@ -328,6 +357,21 @@
   50% {
     background-position: 100% 50%;
   }
+}
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -20% 0; }
+}
+
+@keyframes loading-bar {
+  0% { transform: translateX(-120%); }
+  50% { transform: translateX(180%); }
+  100% { transform: translateX(360%); }
+}
+
+.animate-loading-bar {
+  animation: loading-bar 1.15s ease-in-out infinite;
 }
 
 @media print {

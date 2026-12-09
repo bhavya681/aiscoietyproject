@@ -326,7 +326,7 @@ export default function UserDetailClient({ initialDetail, userId }: UserDetailCl
               </div>
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Address</p>
-                <p className="mt-1 font-medium text-foreground">{user.address || "—"}</p>
+                <p className="mt-1 font-medium text-foreground">{user.address || ""}</p>
               </div>
               <div>
                 <p className="text-xs font-medium text-muted-foreground">Global Role</p>
@@ -373,7 +373,7 @@ export default function UserDetailClient({ initialDetail, userId }: UserDetailCl
                     </div>
                     <div>
                       <p className="font-medium text-foreground">{m.societyName}</p>
-                      <p className="text-[11px] text-muted-foreground">{m.societySlug} • Flat: {m.flat || "—"}</p>
+                      <p className="text-[11px] text-muted-foreground">{m.societySlug} • Flat: {m.flat || ""}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">

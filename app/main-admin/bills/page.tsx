@@ -121,7 +121,7 @@ async function getBillsData(searchParams: URLSearchParams) {
   const data = bills.map((bill) => {
     const society = bill.societyId ? societyMap.get(String(bill.societyId)) : null;
     const user = userMap.get(String(bill.userId));
-    const flat = bill.societyId ? flatMap.get(`${bill.societyId}:${bill.userId}`) : "—";
+    const flat = bill.societyId ? flatMap.get(`${bill.societyId}:${bill.userId}`) : "";
 
     return {
       _id: String(bill._id),
@@ -183,13 +183,13 @@ export default async function BillsPage({ searchParams }: { searchParams: Promis
       <Link href={`/main-admin/societies/${row.society._id}`} className="font-medium text-foreground hover:underline">
         {row.society.name}
       </Link>
-    ) : "—" },
+    ) : "" },
     { key: "user", header: "Resident", mobileLabel: "Resident", render: (row: BillRow) => row.user ? (
       <div>
         <p className="font-medium text-foreground">{row.user.name}</p>
         <p className="text-[11px] text-muted-foreground">{row.user.email}</p>
       </div>
-    ) : "—" },
+    ) : "" },
     { key: "flat", header: "Flat", hidden: true, breakpoint: "md" as const },
     { key: "billingPeriod", header: "Period", mobileLabel: "Period" },
     { key: "amount", header: "Amount", mobileLabel: "Amount", render: (row: BillRow) => <span className="font-medium tabular-nums">{row.amount}</span> },

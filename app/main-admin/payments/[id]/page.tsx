@@ -1,12 +1,12 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { ChevronLeft, CreditCard, Download, Shield, X, CheckCircle2 } from "lucide-react";
+import { CreditCard, Shield, X, CheckCircle2 } from "lucide-react";
 import { requirePlatformAdminOrRedirect } from "@/app/lib/platformAuth";
-import { formatINRFromPaise } from "@/app/lib/money";
 import { formatDateTime } from "@/app/lib/types";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
+import BackButton from "@/app/components/ui/BackButton";
 
 interface PaymentDetail {
   _id: string;
@@ -76,13 +76,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
         title="Payment details"
         description={payment.transactionId}
         action={
-          <Link
-            href="/main-admin/payments"
-            className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-            Back to payments
-          </Link>
+          <BackButton href="/main-admin/payments" label="Back to payments" />
         }
       />
 
@@ -160,8 +154,8 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               </div>
               <div className="min-w-0">
                 <p className="font-medium text-foreground">{payment.user?.name ?? "Unknown"}</p>
-                <p className="text-sm text-muted-foreground">{payment.user?.email ?? "—"}</p>
-                <p className="text-xs text-muted-foreground">Flat: {payment.flat ?? "—"}</p>
+                <p className="text-sm text-muted-foreground">{payment.user?.email ?? ""}</p>
+                <p className="text-xs text-muted-foreground">Flat: {payment.flat ?? ""}</p>
               </div>
             </div>
             {payment.society && (
@@ -186,11 +180,11 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 <div>
                   <p className="text-[11px] text-muted-foreground">Reason</p>
-                  <p className="mt-1 text-sm text-foreground">{payment.reversalReason || "—"}</p>
+                  <p className="mt-1 text-sm text-foreground">{payment.reversalReason || ""}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Reference</p>
-                  <p className="mt-1 font-mono text-[12px] text-foreground">{payment.reversalReference || "—"}</p>
+                  <p className="mt-1 font-mono text-[12px] text-foreground">{payment.reversalReference || ""}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Reversed At</p>
