@@ -33,11 +33,12 @@ export async function GET(request: NextRequest) {
     const storedActiveSocietyId = profile.activeSocietyId
       ? String(profile.activeSocietyId)
       : null;
+    const activeMemberships = societies.filter((society) => society.status !== "invited");
 
     const activeSociety =
-      societies.find((society) => society._id === storedActiveSocietyId) ??
-      societies.find((society) => society.role === "owner" || society.role === "admin") ??
-      societies[0] ??
+      activeMemberships.find((society) => society._id === storedActiveSocietyId) ??
+      activeMemberships.find((society) => society.role === "owner" || society.role === "admin") ??
+      activeMemberships[0] ??
       null;
     const activeSocietyId = activeSociety?._id ?? null;
 

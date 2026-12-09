@@ -19,22 +19,31 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const result = await getSocietyContext(request);
-
-    if (!result.ok) {
-      return apiError(result.message, result.status);
-    }
-
-    const { context } = result;
     const { id } = await params;
 
     if (!isValidObjectId(id)) {
       return apiError("Invalid bill id.", 400);
     }
 
-    const bill = await Bill.findById(id).lean();
+    // Main/platform admins can open a bill from any society, including when
+    // their account has no active society membership. Society admins remain
+    // restricted to the active society context.
+    const platformGate = await requirePlatformAdmin(request);
+    let bill;
 
-    if (!bill || String(bill.societyId) !== context.societyId) {
+    if (platformGate.ok) {
+      bill = await Bill.findById(id).lean();
+    } else {
+      const result = await getSocietyContext(request);
+
+      if (!result.ok) {
+        return apiError(result.message, result.status);
+      }
+
+      bill = await Bill.findOne({ _id: id, societyId: result.context.societyId }).lean();
+    }
+
+    if (!bill) {
       return apiError("Bill not found.", 404);
     }
 

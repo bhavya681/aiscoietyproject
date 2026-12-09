@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { getSocietyContext, requireSocietyAdmin } from "@/app/lib/society";
+import { getAuthenticatedUser } from "@/app/lib/auth";
 import Flat from "@/app/models/Flat";
 import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
 import User from "@/app/models/User";
@@ -17,7 +18,14 @@ export async function GET(request: NextRequest) {
     return apiSuccess({ associations }, "Flat association requests fetched.", 200);
   }
   const context = await getSocietyContext(request);
-  if (!context.ok) return apiError(context.message, context.status);
+  if (!context.ok) {
+    const user = getAuthenticatedUser(request);
+    if (!user) return apiError(context.message, context.status);
+    const associations = await FlatMemberAssociation.find({ userId: user.userId })
+      .populate({ path: "flatId", select: "number bhkType status buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
+      .sort({ createdAt: -1 }).lean();
+    return apiSuccess({ associations }, "Your flat association requests fetched.", 200);
+  }
   const associations = await FlatMemberAssociation.find({ societyId: context.context.societyId, userId: context.context.auth.userId })
     .populate({ path: "flatId", select: "number bhkType status buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
     .sort({ createdAt: -1 }).lean();

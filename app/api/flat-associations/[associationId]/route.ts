@@ -3,6 +3,7 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { requireSocietyAdmin } from "@/app/lib/society";
 import Flat from "@/app/models/Flat";
 import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
+import Membership from "@/app/models/Membership";
 import User from "@/app/models/User";
 import { validId } from "@/app/lib/hierarchy";
 import { runInTransaction } from "@/app/lib/dbTransaction";
@@ -33,6 +34,18 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     association.reviewedAt = new Date();
     association.remarks = typeof body?.remarks === "string" ? body.remarks.trim() : "";
     await association.save(session ? { session } : undefined);
+    if (action === "approve") {
+      await Membership.updateOne(
+        { userId: association.userId, societyId: gate.context.societyId },
+        { $set: { status: "active", flat: String(flat.number ?? "") } },
+        session ? { session } : undefined
+      );
+      await User.findByIdAndUpdate(
+        association.userId,
+        { $set: { activeSocietyId: gate.context.societyId, activeFlatId: flat._id } },
+        session ? { session } : undefined
+      );
+    }
     const approvedCount = await FlatMemberAssociation.countDocuments({ societyId: gate.context.societyId, flatId: flat._id, status: "approved" }).session(session ?? null);
     await Flat.updateOne({ _id: flat._id, societyId: gate.context.societyId }, { $set: { status: action === "approve" || approvedCount > 0 ? "occupied" : "vacant" } }, session ? { session } : undefined);
     await writeAuditLog({ societyId: gate.context.societyId, actorId: gate.context.auth.userId, action: `flat_association.${action}d`, entityType: "FlatMemberAssociation", entityId: associationId, after: association.toObject(), reason: association.remarks }, session);

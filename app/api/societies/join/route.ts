@@ -6,12 +6,47 @@ import { connectDB } from "@/app/lib/mongodb";
 import Membership from "@/app/models/Membership";
 import Society from "@/app/models/Society";
 import User from "@/app/models/User";
+import Flat from "@/app/models/Flat";
+import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
+import Building from "@/app/models/Building";
+import Wing from "@/app/models/Wing";
+import { serializeHierarchy } from "@/app/lib/hierarchy";
+
+export async function GET(request: NextRequest) {
+  try {
+    await connectDB();
+    const inviteCode = request.nextUrl.searchParams.get("inviteCode")?.trim().toUpperCase();
+
+    if (!inviteCode) return apiError("An invite code is required.", 400);
+
+    const society = await Society.findOne({ inviteCode: inviteCode }).select("_id name slug").lean();
+    if (!society) return apiError("No society matches that invite code.", 404);
+
+    const [buildings, wings, flats] = await Promise.all([
+      Building.find({ societyId: society._id, active: true }).sort({ name: 1 }).lean(),
+      Wing.find({ societyId: society._id, active: true }).sort({ name: 1 }).lean(),
+      Flat.find({ societyId: society._id, active: true }).sort({ number: 1 }).lean(),
+    ]);
+
+    return apiSuccess(
+      {
+        society: { _id: String(society._id), name: society.name, slug: society.slug },
+        hierarchy: serializeHierarchy(buildings as never, wings as never, flats as never),
+      },
+      "Society and available flats fetched.",
+      200
+    );
+  } catch (error) {
+    console.error("Join society preview error:", error);
+    return apiError("Internal server error.", 500);
+  }
+}
 
 /**
  * Joins an existing society using its invite code.
  *
- * Joining is idempotent: an existing member simply switches their active
- * society instead of receiving an error.
+ * New residents join through a flat-assignment request. The membership remains
+ * invited until a society admin approves the selected flat.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -33,10 +68,21 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid request body.", 400);
     }
 
-    const { inviteCode } = body as Record<string, unknown>;
+    const { inviteCode, flatId, relationship } = body as Record<string, unknown>;
 
     if (typeof inviteCode !== "string" || !inviteCode.trim()) {
       return apiError("An invite code is required.", 400);
+    }
+
+    if (typeof flatId !== "string" || !isValidObjectId(flatId)) {
+      return apiError("Select a valid building, wing and flat before joining.", 400);
+    }
+
+    if (
+      typeof relationship !== "string" ||
+      !(ASSOCIATION_RELATIONSHIPS as readonly string[]).includes(relationship)
+    ) {
+      return apiError("Select how you are connected to this flat.", 400);
     }
 
     const normalizedCode = inviteCode.trim().toUpperCase();
@@ -47,22 +93,65 @@ export async function POST(request: NextRequest) {
       return apiError("No society matches that invite code.", 404);
     }
 
+    const flat = await Flat.findOne({
+      _id: flatId,
+      societyId: society._id,
+      active: true,
+    }).lean();
+
+    if (!flat) return apiError("That flat is not available in this society.", 404);
+
     const existing = await Membership.findOne({
       userId: user.userId,
       societyId: society._id,
     });
+
+    if (existing?.status === "active") {
+      await User.findByIdAndUpdate(user.userId, { activeSocietyId: society._id });
+      return apiSuccess(
+        {
+          society: {
+            _id: String(society._id),
+            name: society.name,
+            slug: society.slug,
+            role: existing.role,
+          },
+          pendingApproval: false,
+        },
+        "Switched to that society.",
+        200
+      );
+    }
+
+    const existingRequest = await FlatMemberAssociation.findOne({
+      societyId: society._id,
+      userId: user.userId,
+      status: { $in: ["pending", "approved"] },
+    }).lean();
+
+    if (existingRequest?.status === "pending") {
+      return apiError("Your flat request is already pending society admin approval.", 409);
+    }
 
     if (!existing) {
       await Membership.create({
         userId: user.userId,
         societyId: society._id,
         role: "resident",
-        status: "active",
+        status: "invited",
       });
+    } else {
+      existing.status = "invited";
+      await existing.save();
     }
 
-    await User.findByIdAndUpdate(user.userId, {
-      activeSocietyId: society._id,
+    const association = await FlatMemberAssociation.create({
+      societyId: society._id,
+      flatId: flat._id,
+      userId: user.userId,
+      relationship,
+      status: "pending",
+      isPrimary: false,
     });
 
     return apiSuccess(
@@ -71,10 +160,12 @@ export async function POST(request: NextRequest) {
           _id: String(society._id),
           name: society.name,
           slug: society.slug,
-          role: existing ? existing.role : "resident",
+          role: "resident",
         },
+        pendingApproval: true,
+        request: { _id: String(association._id), flatId: String(flat._id), status: association.status },
       },
-      existing ? "Switched to that society." : "Joined the society.",
+      "Join request submitted. A society admin must approve your flat assignment.",
       200
     );
   } catch (error) {

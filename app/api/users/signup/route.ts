@@ -3,10 +3,13 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { connectDB } from "@/app/lib/mongodb";
+import { isValidObjectId } from "@/app/lib/auth";
 import { uniqueInviteCode, uniqueSocietySlug } from "@/app/lib/society";
 import Membership from "@/app/models/Membership";
 import Society from "@/app/models/Society";
 import User from "@/app/models/User";
+import Flat from "@/app/models/Flat";
+import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
 
 const BCRYPT_SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 8;
@@ -34,6 +37,8 @@ export async function POST(request: NextRequest) {
       societyMode,
       societyName,
       inviteCode,
+      flatId,
+      relationship,
     } = body as Record<string, unknown>;
 
     if (
@@ -98,6 +103,8 @@ export async function POST(request: NextRequest) {
       typeof societyName === "string" ? societyName.trim() : "";
 
     let normalizedInviteCode: string | null = null;
+    let joinFlatId: string | null = null;
+    let joinRelationship: string | null = null;
 
     if (mode === "join") {
       if (typeof inviteCode !== "string" || !inviteCode.trim()) {
@@ -113,6 +120,23 @@ export async function POST(request: NextRequest) {
       if (!society) {
         return apiError("No society matches that invite code.", 404);
       }
+
+      if (typeof flatId !== "string" || !isValidObjectId(flatId)) {
+        return apiError("Select a valid building, wing and flat before joining.", 400);
+      }
+
+      if (
+        typeof relationship !== "string" ||
+        !(ASSOCIATION_RELATIONSHIPS as readonly string[]).includes(relationship)
+      ) {
+        return apiError("Select how you are connected to this flat.", 400);
+      }
+
+      const flat = await Flat.findOne({ _id: flatId, societyId: society._id, active: true }).select("_id").lean();
+      if (!flat) return apiError("That flat is not available in this society.", 404);
+
+      joinFlatId = flatId;
+      joinRelationship = relationship;
     }
 
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -137,7 +161,6 @@ export async function POST(request: NextRequest) {
 
     let societyNameOut: string | null = null;
     let roleOut: "owner" | "resident" = "resident";
-    let activeSocietyId: string | null = null;
 
     if (mode === "create") {
       const slug = await uniqueSocietySlug(societyNameValue);
@@ -163,7 +186,6 @@ export async function POST(request: NextRequest) {
 
       societyNameOut = society.name;
       roleOut = "owner";
-      activeSocietyId = society._id.toString();
     } else if (mode === "join") {
       const society = await Society.findOne({
         inviteCode: normalizedInviteCode,
@@ -177,15 +199,20 @@ export async function POST(request: NextRequest) {
         userId: user._id,
         societyId: society._id,
         role: "resident",
-        status: "active",
+        status: "invited",
       });
 
-      user.activeSocietyId = society._id;
-      await user.save();
+      await FlatMemberAssociation.create({
+        societyId: society._id,
+        flatId: joinFlatId,
+        userId: user._id,
+        relationship: joinRelationship,
+        status: "pending",
+        isPrimary: false,
+      });
 
       societyNameOut = society.name;
       roleOut = "resident";
-      activeSocietyId = society._id.toString();
     }
 
     return apiSuccess(
@@ -198,10 +225,10 @@ export async function POST(request: NextRequest) {
           address: user.address,
           role: user.role,
         },
-        society:
-          societyNameOut && activeSocietyId
-            ? { name: societyNameOut, role: roleOut }
-            : null,
+        society: societyNameOut
+          ? { name: societyNameOut, role: roleOut, pendingApproval: mode === "join" }
+          : null,
+        pendingApproval: mode === "join",
       },
       "Account created successfully. Please log in.",
       201

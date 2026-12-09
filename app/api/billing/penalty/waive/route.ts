@@ -4,9 +4,11 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { IdempotencyConflictError, withIdempotency } from "@/app/lib/idempotency";
 import { checkRateLimit } from "@/app/lib/rateLimit";
 import { getRequestId } from "@/app/lib/requestContext";
+import { isWithinMonthWindow } from "@/app/lib/adminAccess";
 import { requireSocietyAdmin } from "@/app/lib/society";
 import { penaltyWaiveSchema } from "@/app/lib/validation";
 import { waivePenaltyForBill } from "@/app/lib/penaltyEngine";
+import Bill from "@/app/models/Bill";
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,6 +21,19 @@ export async function POST(request: NextRequest) {
     const rawBody = await request.json().catch(() => null);
     const parsed = penaltyWaiveSchema.safeParse(rawBody);
     if (!parsed.success) return apiError(parsed.error.issues[0]?.message ?? "Invalid waiver request.", 400);
+
+    const bill = await Bill.findOne({
+      _id: parsed.data.billId,
+      societyId: context.societyId,
+    }).select("dueDate").lean();
+
+    if (!bill) return apiError("Bill not found.", 404);
+    if (!isWithinMonthWindow(bill.dueDate)) {
+      return apiError(
+        "This bill is older than 12 months. Only a platform administrator can modify it.",
+        403
+      );
+    }
 
     const wrapped = await withIdempotency(
       {

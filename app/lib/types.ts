@@ -17,6 +17,7 @@ export type SocietySummary = {
   slug: string;
   role: MembershipRole;
   flat?: string;
+  status?: "active" | "invited";
 };
 
 export type SocietyMember = {

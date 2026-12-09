@@ -40,12 +40,13 @@ export async function POST(request: NextRequest) {
     }
 
     const societies = await getSocietySummaries(user._id.toString());
+    const activeMemberships = societies.filter((society) => society.status !== "invited");
     const activeSociety =
-      societies.find(
+      activeMemberships.find(
         (society) => society._id === user.activeSocietyId?.toString()
       ) ??
-      societies.find((society) => society.role === "owner" || society.role === "admin") ??
-      societies[0] ??
+      activeMemberships.find((society) => society.role === "owner" || society.role === "admin") ??
+      activeMemberships[0] ??
       null;
 
     if (activeSociety?._id !== user.activeSocietyId?.toString()) {

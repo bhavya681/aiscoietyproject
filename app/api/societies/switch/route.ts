@@ -39,11 +39,15 @@ export async function POST(request: NextRequest) {
       userId: user.userId,
       societyId,
     })
-      .select("_id role")
+      .select("_id role status")
       .lean();
 
     if (!membership) {
       return apiError("You are not a member of that society.", 403);
+    }
+
+    if (membership.status !== "active") {
+      return apiError("This society join request is waiting for admin approval.", 403);
     }
 
     await User.findByIdAndUpdate(user.userId, { activeSocietyId: societyId });

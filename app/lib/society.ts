@@ -323,6 +323,7 @@ export async function requireSocietyRole(
 type PopulatedMembership = {
   _id: unknown;
   role: MembershipRole;
+  status?: MembershipStatus;
   flat?: string;
   societyId:
     | { _id: unknown; name: string; slug: string }
@@ -356,6 +357,7 @@ export async function getSocietySummaries(
         slug: society.slug,
         role: membership.role,
         flat: membership.flat ?? "",
+        status: membership.status ?? "active",
       },
     ];
   });

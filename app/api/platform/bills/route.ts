@@ -1,13 +1,20 @@
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
+import { isValidObjectId } from "@/app/lib/auth";
 import { requirePlatformAdmin } from "@/app/lib/platformAuth";
 import { formatINRFromPaise } from "@/app/lib/money";
 import { paginationSchema } from "@/app/lib/validation";
+import { Types } from "mongoose";
 import Bill from "@/app/models/Bill";
 import Membership from "@/app/models/Membership";
 import Society from "@/app/models/Society";
 import User from "@/app/models/User";
+
+function safePaise(value: unknown): number {
+  const amount = typeof value === "number" ? value : Number(value ?? 0);
+  return Number.isSafeInteger(amount) && amount >= 0 ? amount : 0;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -25,10 +32,19 @@ export async function GET(request: NextRequest) {
     const toDate = request.nextUrl.searchParams.get("toDate");
 
     const filter: Record<string, unknown> = {};
-    if (societyId) filter.societyId = societyId;
+    if (societyId) {
+      if (!isValidObjectId(societyId)) return apiError("Invalid society id.", 400);
+      filter.societyId = new Types.ObjectId(societyId);
+    }
     if (status) filter.status = status;
     if (reference) filter.billNumber = { $regex: reference, $options: "i" };
     if (fromDate || toDate) {
+      if (fromDate && Number.isNaN(Date.parse(fromDate))) {
+        return apiError("Invalid fromDate.", 400);
+      }
+      if (toDate && Number.isNaN(Date.parse(toDate))) {
+        return apiError("Invalid toDate.", 400);
+      }
       filter.dueDate = {
         ...(fromDate ? { $gte: new Date(fromDate) } : {}),
         ...(toDate ? { $lte: new Date(toDate) } : {}),
@@ -45,14 +61,28 @@ export async function GET(request: NextRequest) {
       Bill.countDocuments(filter),
     ]);
 
-    const societyIds = [...new Set(bills.map((bill) => String(bill.societyId)).filter(Boolean))];
-    const userIds = [...new Set(bills.map((bill) => String(bill.userId)).filter(Boolean))];
+    const societyIds = [...new Set(
+      bills
+        .map((bill) => String(bill.societyId ?? ""))
+        .filter(isValidObjectId)
+    )];
+    const userIds = [...new Set(
+      bills
+        .map((bill) => String(bill.userId ?? ""))
+        .filter(isValidObjectId)
+    )];
     const [societies, memberships, users] = await Promise.all([
-      Society.find({ _id: { $in: societyIds } }).select("_id name slug").lean(),
-      Membership.find({ societyId: { $in: societyIds }, userId: { $in: userIds } })
-        .select("societyId userId flat")
-        .lean(),
-      User.find({ _id: { $in: userIds } }).select("_id name email").lean(),
+      societyIds.length
+        ? Society.find({ _id: { $in: societyIds } }).select("_id name slug").lean()
+        : [],
+      societyIds.length && userIds.length
+        ? Membership.find({ societyId: { $in: societyIds }, userId: { $in: userIds } })
+            .select("societyId userId flat")
+            .lean()
+        : [],
+      userIds.length
+        ? User.find({ _id: { $in: userIds } }).select("_id name email").lean()
+        : [],
     ]);
 
     const societyMap = new Map(societies.map((society) => [String(society._id), society]));
@@ -64,29 +94,29 @@ export async function GET(request: NextRequest) {
       const user = userMap.get(String(bill.userId));
       return {
         _id: String(bill._id),
-        billNumber: bill.billNumber,
+        billNumber: String(bill.billNumber ?? ""),
         society: society ? { _id: String(society._id), name: society.name, slug: society.slug } : null,
         user: user ? { _id: String(user._id), name: user.name, email: user.email } : null,
-        flat: flatMap.get(`${bill.societyId}:${bill.userId}`) ?? "",
-        billingPeriod: bill.billingPeriod,
-        financialYear: bill.financialYear,
-        amount: formatINRFromPaise(bill.principalPaise),
-        principalPaise: bill.principalPaise,
-        paidPrincipalPaise: bill.paidPrincipalPaise,
-        outstandingPrincipalPaise: bill.outstandingPrincipalPaise,
-        interestPaise: bill.interestPaise,
-        paidInterestPaise: bill.paidInterestPaise,
-        waivedInterestPaise: bill.waivedInterestPaise,
-        penaltyPaise: bill.penaltyPaise,
-        paidPenaltyPaise: bill.paidPenaltyPaise,
-        waivedPenaltyPaise: bill.waivedPenaltyPaise,
-        outstandingPaise: bill.outstandingPaise,
-        totalPayablePaise: bill.totalPayablePaise,
-        status: bill.status,
-        paymentStatus: bill.paymentStatus,
-        dueDate: bill.dueDate,
-        issueDate: bill.issueDate,
-        reason: bill.reason ?? "",
+        flat: flatMap.get(`${String(bill.societyId ?? "")}:${String(bill.userId ?? "")}`) ?? String(bill.flat ?? ""),
+        billingPeriod: String(bill.billingPeriod ?? ""),
+        financialYear: String(bill.financialYear ?? ""),
+        amount: formatINRFromPaise(safePaise(bill.principalPaise)),
+        principalPaise: safePaise(bill.principalPaise),
+        paidPrincipalPaise: safePaise(bill.paidPrincipalPaise),
+        outstandingPrincipalPaise: safePaise(bill.outstandingPrincipalPaise),
+        interestPaise: safePaise(bill.interestPaise),
+        paidInterestPaise: safePaise(bill.paidInterestPaise),
+        waivedInterestPaise: safePaise(bill.waivedInterestPaise),
+        penaltyPaise: safePaise(bill.penaltyPaise),
+        paidPenaltyPaise: safePaise(bill.paidPenaltyPaise),
+        waivedPenaltyPaise: safePaise(bill.waivedPenaltyPaise),
+        outstandingPaise: safePaise(bill.outstandingPaise),
+        totalPayablePaise: safePaise(bill.totalPayablePaise),
+        status: String(bill.status ?? "issued"),
+        paymentStatus: String(bill.paymentStatus ?? "unpaid"),
+        dueDate: bill.dueDate ?? null,
+        issueDate: bill.issueDate ?? null,
+        reason: String(bill.reason ?? ""),
         createdAt: bill.createdAt,
         updatedAt: bill.updatedAt,
       };

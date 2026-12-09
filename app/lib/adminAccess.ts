@@ -25,20 +25,23 @@ export type AdminScope = "platform" | "society";
  * - Otherwise -> 403.
  */
 export async function resolveAdminScope(
-  request: NextRequest
+  request: NextRequest,
+  options: { preferPlatform?: boolean } = {}
 ): Promise<
   | { ok: true; scope: AdminScope; societyId: string | null; platformAdmin: boolean }
   | { ok: false; response: ReturnType<typeof apiError> }
 > {
-  const platform = await requirePlatformAdmin(request);
+  if (options.preferPlatform) {
+    const platform = await requirePlatformAdmin(request);
 
-  if (platform.ok) {
-    return {
-      ok: true,
-      scope: "platform",
-      societyId: null,
-      platformAdmin: true,
-    };
+    if (platform.ok) {
+      return {
+        ok: true,
+        scope: "platform",
+        societyId: null,
+        platformAdmin: true,
+      };
+    }
   }
 
   const society = await requireSocietyAdmin(request);
@@ -50,6 +53,19 @@ export async function resolveAdminScope(
       societyId: society.context.societyId,
       platformAdmin: false,
     };
+  }
+
+  if (!options.preferPlatform) {
+    const platform = await requirePlatformAdmin(request);
+
+    if (platform.ok) {
+      return {
+        ok: true,
+        scope: "platform",
+        societyId: null,
+        platformAdmin: true,
+      };
+    }
   }
 
   return {
@@ -109,7 +125,7 @@ export async function authorizeRecordModification(
   ok: true;
   scope: AdminScope;
 } | { ok: false; response: ReturnType<typeof apiError> }> {
-  const scope = await resolveAdminScope(request);
+  const scope = await resolveAdminScope(request, { preferPlatform: true });
 
   if (!scope.ok) {
     return { ok: false, response: scope.response };

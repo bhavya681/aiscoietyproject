@@ -8,8 +8,10 @@ import {
 import { interestService } from "@/app/lib/interestService";
 import { rupeesToPaise } from "@/app/lib/money";
 import { getRequestId } from "@/app/lib/requestContext";
+import { isWithinMonthWindow } from "@/app/lib/adminAccess";
 import { requireSocietyAdmin } from "@/app/lib/society";
 import { interestWaiverSchema } from "@/app/lib/validation";
+import Bill from "@/app/models/Bill";
 
 export async function POST(request: NextRequest) {
   try {
@@ -27,6 +29,22 @@ export async function POST(request: NextRequest) {
       return apiError(
         parsed.error.issues[0]?.message ?? "Invalid interest waiver request.",
         400
+      );
+    }
+
+    const bill = await Bill.findOne({
+      _id: parsed.data.billId,
+      societyId: context.societyId,
+    }).select("dueDate").lean();
+
+    if (!bill) {
+      return apiError("Bill not found.", 404);
+    }
+
+    if (!isWithinMonthWindow(bill.dueDate)) {
+      return apiError(
+        "This bill is older than 12 months. Only a platform administrator can modify it.",
+        403
       );
     }
 

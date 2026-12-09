@@ -55,6 +55,7 @@ export async function GET(request: NextRequest) {
 
     const memberships = (await Membership.find({
       societyId: context.societyId,
+      status: "active",
     })
       .populate("userId", "name email phone address")
       .sort({ createdAt: 1 })

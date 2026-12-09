@@ -188,7 +188,7 @@ export async function POST(request: NextRequest) {
 
 /**
  * GET: List maintenance records.
- * - Platform admin: any society (pass ?societyId=...)
+ * - Platform admin: all societies by default, or one society with ?societyId=...
  * - Society admin: their active society only
  * - ?all=true returns all records (admin view); otherwise current user's records
  */
@@ -203,19 +203,17 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const querySocietyId = searchParams.get("societyId");
 
-    let societyId: string;
+    let societyId: string | null = null;
 
     if (scope.scope === "platform") {
       if (querySocietyId && isValidObjectId(querySocietyId)) {
         societyId = querySocietyId;
-      } else {
-        return apiError("Platform admin must specify a societyId.", 400);
       }
     } else {
       societyId = scope.societyId!;
     }
 
-    const filter: Record<string, unknown> = { societyId };
+    const filter: Record<string, unknown> = societyId ? { societyId } : {};
 
     const rows = await Maintenance.find(filter)
       .populate("userId", "name email")
