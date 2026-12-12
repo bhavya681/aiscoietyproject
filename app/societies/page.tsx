@@ -41,8 +41,13 @@ type SocietiesResponse = {
   activeSocietyId: string | null;
 };
 
+type JoinFlat = { _id: string; number: string; bhkType: string; status: string };
+type JoinWing = { _id: string; name: string; flats: JoinFlat[] };
+type JoinBuilding = { _id: string; name: string; wings: JoinWing[] };
+
 type JoinPreviewResponse = {
   society: { _id: string; name: string; slug: string };
+  hierarchy?: JoinBuilding[];
 };
 
 type AssociationRequest = {
@@ -53,6 +58,7 @@ type AssociationRequest = {
   flatId:
     | {
         number: string;
+        bhkType?: string;
         buildingId?: { name: string } | string;
         wingId?: { name: string } | string;
       }
@@ -79,6 +85,12 @@ export default function SocietiesPage() {
   const [buildingName, setBuildingName] = useState("");
   const [wingName, setWingName] = useState("");
   const [flatNumber, setFlatNumber] = useState("");
+  // Cascading selection from the pre-existing society structure returned by
+  // the join preview: building → wing → flat.
+  const [selectedBuildingId, setSelectedBuildingId] = useState("");
+  const [selectedWingId, setSelectedWingId] = useState("");
+  const [selectedFlatId, setSelectedFlatId] = useState("");
+  const [manualEntry, setManualEntry] = useState(false);
   const [relationship, setRelationship] = useState<
     "owner" | "tenant" | "family_member" | "authorized_occupant"
   >("owner");
@@ -224,6 +236,11 @@ export default function SocietiesPage() {
       setBuildingName("");
       setWingName("");
       setFlatNumber("");
+      setSelectedBuildingId("");
+      setSelectedWingId("");
+      setSelectedFlatId("");
+      // If the admin has not added any structure yet, fall back to manual entry.
+      setManualEntry(!preview.hierarchy || preview.hierarchy.length === 0);
       setJoinModalOpen(true);
     } catch (caught) {
       setError(
@@ -236,7 +253,11 @@ export default function SocietiesPage() {
 
   async function confirmJoinRequest(event: React.FormEvent) {
     event.preventDefault();
-    if (!buildingName.trim() || !wingName.trim() || !flatNumber.trim()) {
+    if (!manualEntry && !selectedFlatId) {
+      setError("Select your building, wing, and flat first.");
+      return;
+    }
+    if (manualEntry && (!buildingName.trim() || !wingName.trim() || !flatNumber.trim())) {
       setError("Enter your building, wing, and flat/room number first.");
       return;
     }
@@ -248,19 +269,24 @@ export default function SocietiesPage() {
     try {
       await apiFetch("/societies/join", {
         method: "POST",
-        body: {
-          inviteCode,
-          buildingName: buildingName.trim(),
-          wingName: wingName.trim(),
-          flatNumber: flatNumber.trim(),
-          relationship,
-        },
+        body: manualEntry
+          ? {
+              inviteCode,
+              buildingName: buildingName.trim(),
+              wingName: wingName.trim(),
+              flatNumber: flatNumber.trim(),
+              relationship,
+            }
+          : { inviteCode, flatId: selectedFlatId, relationship },
       });
 
       setInviteCode("");
       setBuildingName("");
       setWingName("");
       setFlatNumber("");
+      setSelectedBuildingId("");
+      setSelectedWingId("");
+      setSelectedFlatId("");
       setJoinModalOpen(false);
       setJoinPreview(null);
       await load();
@@ -275,6 +301,16 @@ export default function SocietiesPage() {
       setBusy(false);
     }
   }
+
+  const joinBuildings = joinPreview?.hierarchy ?? [];
+  const joinSelectedBuilding = joinBuildings.find((building) => building._id === selectedBuildingId);
+  const joinWings = joinSelectedBuilding?.wings ?? [];
+  const joinSelectedWing = joinWings.find((wing) => wing._id === selectedWingId);
+  const joinFlats = joinSelectedWing?.flats ?? [];
+  const joinSelectedFlat = joinFlats.find((flat) => flat._id === selectedFlatId);
+  const canSubmitJoin = manualEntry
+    ? Boolean(buildingName.trim() && wingName.trim() && flatNumber.trim())
+    : Boolean(selectedFlatId);
 
   const pendingRequests = associationRequests.filter((request) => request.status === "pending");
 
@@ -409,7 +445,7 @@ export default function SocietiesPage() {
                 return (
                   <div key={request._id} className="rounded-xl border border-amber-500/20 bg-card/70 p-3">
                     <p className="text-xs font-medium text-foreground">
-                      {building ? `${building} · ` : ""}{wing ? `${wing} · ` : ""}{flat?.number ?? "Flat assignment"}
+                      {building ? `${building} · ` : ""}{wing ? `${wing} · ` : ""}{flat?.number ?? "Flat assignment"}{flat?.bhkType ? ` · ${flat.bhkType}` : ""}
                     </p>
                     <p className="mt-1 text-[11px] text-muted-foreground">
                       {request.relationship.replace("_", " ")} · Waiting for society admin approval
@@ -565,7 +601,7 @@ export default function SocietiesPage() {
                     Add your flat in {joinPreview.society.name}
                   </h2>
                   <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-                    Enter the exact building, wing, and flat/room number. Your request will remain pending until the society admin verifies and approves it.
+                    Select your building, wing, and flat from the society list. Your request will remain pending until the society admin verifies and approves it — each user is approved individually.
                   </p>
                 </div>
                 <button
@@ -580,41 +616,158 @@ export default function SocietiesPage() {
 
               <div className="mt-5 space-y-3">
                 <p className="rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
-                  Enter the address exactly as it is known in your society. The admin will verify and approve it; no inventory needs to be created beforehand.
+                  {manualEntry
+                    ? "Your flat is not in the society list yet. Enter it exactly as it is known in your society — suggested buildings, wings, and flats are shown while you type. The admin will verify and approve it."
+                    : "The buildings, wings, and flats below were added by your society admin. Select yours — the admin then approves your request one by one."}
                 </p>
 
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-foreground">Building name</span>
-                  <input
-                    className={INPUT_CLASS}
-                    value={buildingName}
-                    onChange={(event) => setBuildingName(event.target.value)}
-                    placeholder="Building A"
-                    required
-                  />
-                </label>
+                {!manualEntry ? (
+                  <>
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Building</span>
+                      <select
+                        className={INPUT_CLASS}
+                        value={selectedBuildingId}
+                        onChange={(event) => {
+                          setSelectedBuildingId(event.target.value);
+                          setSelectedWingId("");
+                          setSelectedFlatId("");
+                        }}
+                        required
+                      >
+                        <option value="">Choose your building</option>
+                        {joinBuildings.map((building) => (
+                          <option key={building._id} value={building._id}>
+                            {building.name} ({building.wings.length} wing{building.wings.length === 1 ? "" : "s"})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-foreground">Wing</span>
-                  <input
-                    className={INPUT_CLASS}
-                    value={wingName}
-                    onChange={(event) => setWingName(event.target.value)}
-                    placeholder="Wing B"
-                    required
-                  />
-                </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Wing</span>
+                      <select
+                        className={INPUT_CLASS}
+                        value={selectedWingId}
+                        onChange={(event) => {
+                          setSelectedWingId(event.target.value);
+                          setSelectedFlatId("");
+                        }}
+                        disabled={!selectedBuildingId}
+                        required
+                      >
+                        <option value="">Choose your wing</option>
+                        {joinWings.map((wing) => (
+                          <option key={wing._id} value={wing._id}>
+                            {wing.name} ({wing.flats.length} flat{wing.flats.length === 1 ? "" : "s"})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
 
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-foreground">Flat / room number</span>
-                  <input
-                    className={INPUT_CLASS}
-                    value={flatNumber}
-                    onChange={(event) => setFlatNumber(event.target.value)}
-                    placeholder="B-204"
-                    required
-                  />
-                </label>
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Flat / room</span>
+                      <select
+                        className={INPUT_CLASS}
+                        value={selectedFlatId}
+                        onChange={(event) => setSelectedFlatId(event.target.value)}
+                        disabled={!selectedWingId}
+                        required
+                      >
+                        <option value="">Choose your flat</option>
+                        {joinFlats.map((flat) => (
+                          <option key={flat._id} value={flat._id}>
+                            {flat.number} · {flat.bhkType}
+                            {flat.status === "occupied" ? " · Occupied" : flat.status === "pending_approval" ? " · Pending approval" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    {joinSelectedBuilding && joinSelectedWing && joinSelectedFlat && (
+                      <p className="rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground">
+                        Selected:{" "}
+                        <span className="font-medium text-foreground">
+                          {joinSelectedBuilding.name} · {joinSelectedWing.name} · Flat {joinSelectedFlat.number} ({joinSelectedFlat.bhkType})
+                        </span>
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setManualEntry(true)}
+                      className="text-xs font-medium text-primary hover:underline"
+                    >
+                      My flat isn&apos;t listed — enter it manually
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <datalist id="join-building-suggestions">
+                      {joinBuildings.map((building) => (
+                        <option key={building._id} value={building.name} />
+                      ))}
+                    </datalist>
+                    <datalist id="join-wing-suggestions">
+                      {joinBuildings.flatMap((building) => building.wings).map((wing) => (
+                        <option key={wing._id} value={wing.name} />
+                      ))}
+                    </datalist>
+                    <datalist id="join-flat-suggestions">
+                      {joinBuildings.flatMap((building) => building.wings.flatMap((wing) => wing.flats)).map((flat) => (
+                        <option key={flat._id} value={flat.number}>
+                          {flat.bhkType}
+                        </option>
+                      ))}
+                    </datalist>
+
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Building name</span>
+                      <input
+                        className={INPUT_CLASS}
+                        list="join-building-suggestions"
+                        value={buildingName}
+                        onChange={(event) => setBuildingName(event.target.value)}
+                        placeholder="Building A"
+                        required
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Wing</span>
+                      <input
+                        className={INPUT_CLASS}
+                        list="join-wing-suggestions"
+                        value={wingName}
+                        onChange={(event) => setWingName(event.target.value)}
+                        placeholder="Wing B"
+                        required
+                      />
+                    </label>
+
+                    <label className="block">
+                      <span className="mb-1.5 block text-xs font-medium text-foreground">Flat / room number</span>
+                      <input
+                        className={INPUT_CLASS}
+                        list="join-flat-suggestions"
+                        value={flatNumber}
+                        onChange={(event) => setFlatNumber(event.target.value)}
+                        placeholder="B-204"
+                        required
+                      />
+                    </label>
+
+                    {joinBuildings.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setManualEntry(false)}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        ← Select from the society list instead
+                      </button>
+                    )}
+                  </>
+                )}
 
                 <label className="block">
                   <span className="mb-1.5 block text-xs font-medium text-foreground">Your relationship to this flat</span>
@@ -641,7 +794,7 @@ export default function SocietiesPage() {
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || !buildingName.trim() || !wingName.trim() || !flatNumber.trim()}
+                  disabled={busy || !canSubmitJoin}
                   className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {busy ? "Submitting request..." : "Send for admin approval"}

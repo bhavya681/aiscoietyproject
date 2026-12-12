@@ -84,8 +84,16 @@ export async function GET(request: NextRequest) {
       ]),
     ]);
 
-    const societyIds = [...new Set(logs.map((l) => String(l.societyId)))];
-    const actorIds = [...new Set(logs.map((l) => String(l.actorId)))];
+    const societyIds = [...new Set(
+      logs
+        .map((l) => (l.societyId ? String(l.societyId) : ""))
+        .filter((id) => isValidObjectId(id))
+    )];
+    const actorIds = [...new Set(
+      logs
+        .map((l) => (l.actorId ? String(l.actorId) : ""))
+        .filter((id) => isValidObjectId(id))
+    )];
 
     const [societies, actors] = await Promise.all([
       Society.find({ _id: { $in: societyIds } }).select("_id name slug").lean(),

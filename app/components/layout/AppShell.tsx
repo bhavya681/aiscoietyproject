@@ -62,7 +62,7 @@ export default function AppShell({
     : undefined;
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-background selection:bg-primary/20">
+    <div className="mobile-app-shell flex h-dvh flex-col overflow-hidden bg-background selection:bg-primary/20">
       <GlobalLoadingIndicator />
       <Navbar user={user} role={sidebarRole} isPlatformAdmin={isPlatformAdmin} />
 

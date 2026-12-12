@@ -198,6 +198,66 @@
 }
 
 @layer utilities {
+  /* Compact, readable typography for the mobile application surfaces. */
+  @media (max-width: 1023px) {
+    .mobile-app-shell,
+    .mobile-admin-compact {
+      font-size: 0.875rem;
+      line-height: 1.4;
+    }
+
+    .mobile-app-shell :is(h1, h2, h3),
+    .mobile-admin-compact :is(h1, h2, h3) {
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
+
+    .mobile-app-shell h1,
+    .mobile-admin-compact h1 {
+      font-size: 1.25rem !important;
+    }
+
+    .mobile-app-shell h2,
+    .mobile-admin-compact h2 {
+      font-size: 1.0625rem !important;
+    }
+
+    .mobile-app-shell h3,
+    .mobile-admin-compact h3 {
+      font-size: 0.9375rem !important;
+    }
+
+    .mobile-app-shell .text-2xl,
+    .mobile-admin-compact .text-2xl {
+      font-size: 1.25rem !important;
+    }
+
+    .mobile-app-shell .text-xl,
+    .mobile-admin-compact .text-xl {
+      font-size: 1.125rem !important;
+    }
+
+    .mobile-app-shell .text-lg,
+    .mobile-admin-compact .text-lg {
+      font-size: 1rem !important;
+    }
+
+    .mobile-app-shell .text-base,
+    .mobile-admin-compact .text-base {
+      font-size: 0.875rem !important;
+    }
+
+    .mobile-app-shell .text-sm,
+    .mobile-admin-compact .text-sm {
+      font-size: 0.8125rem !important;
+    }
+
+    .mobile-app-shell .text-xs,
+    .mobile-admin-compact .text-xs {
+      font-size: 0.6875rem !important;
+    }
+  }
+
   .text-balance {
     text-wrap: balance;
   }

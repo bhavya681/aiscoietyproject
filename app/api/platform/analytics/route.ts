@@ -63,7 +63,7 @@ const societyFilter = societyId && isValidObjectId(societyId) ? { societyId: new
       activeSocietiesTrend,
     ] = await Promise.all([
       Society.aggregate([
-        { $match: { createdAt: { ...dateFilter, ...societyFilter } } },
+        { $match: { ...societyFilter, createdAt: { ...dateFilter } } },
         {
           $group: {
             _id: { $dateToString: { format: "%Y-%m", date: "$createdAt" } },
@@ -87,8 +87,8 @@ const societyFilter = societyId && isValidObjectId(societyId) ? { societyId: new
         {
           $group: {
             _id: null,
-            totalBilledPaise: { $sum: { $add: ["$principalPaise", "$interestPaise"] } },
-            totalCollectedPaise: { $sum: { $add: ["$paidPrincipalPaise", "$paidInterestPaise"] } },
+            totalBilledPaise: { $sum: { $add: [{ $ifNull: ["$principalPaise", 0] }, { $ifNull: ["$interestPaise", 0] }] } },
+            totalCollectedPaise: { $sum: { $add: [{ $ifNull: ["$paidPrincipalPaise", 0] }, { $ifNull: ["$paidInterestPaise", 0] }] } },
             totalOutstandingPaise: { $sum: "$outstandingPaise" },
           },
         },
@@ -116,7 +116,7 @@ const societyFilter = societyId && isValidObjectId(societyId) ? { societyId: new
         },
       ]),
       InterestCalculation.aggregate([
-        { $match: { ...societyFilter, status: "active", calculationTimestamp: { ...dateFilter } } },
+        { $match: { ...societyFilter, status: "active", calculationTimestamp: { ...dateFilter, $ne: null } } },
         {
           $group: {
             _id: { $dateToString: { format: "%Y-%m", date: "$calculationTimestamp" } },
@@ -171,7 +171,7 @@ const societyFilter = societyId && isValidObjectId(societyId) ? { societyId: new
                 $group: {
                   _id: null,
                   count: { $sum: 1 },
-                  collected: { $sum: { $add: ["$paidPrincipalPaise", "$paidInterestPaise"] } },
+                  collected: { $sum: { $add: [{ $ifNull: ["$paidPrincipalPaise", 0] }, { $ifNull: ["$paidInterestPaise", 0] }] } },
                   outstanding: { $sum: "$outstandingPaise" },
                 },
               },
@@ -216,7 +216,7 @@ const societyFilter = societyId && isValidObjectId(societyId) ? { societyId: new
                 $group: {
                   _id: null,
                   count: { $sum: 1 },
-                  collected: { $sum: { $add: ["$paidPrincipalPaise", "$paidInterestPaise"] } },
+                  collected: { $sum: { $add: [{ $ifNull: ["$paidPrincipalPaise", 0] }, { $ifNull: ["$paidInterestPaise", 0] }] } },
                   outstanding: { $sum: "$outstandingPaise" },
                 },
               },

@@ -70,13 +70,15 @@ export async function GET(request: NextRequest) {
     const page = parseInt(searchParams.get("page") ?? "1", 10);
     const limit = Math.min(parseInt(searchParams.get("limit") ?? "50", 10), 100);
 
-    if (!societyId) {
-      return apiError("societyId is required.", 400);
-    }
-
     const { default: FinancialPeriod } = await import("@/app/models/FinancialPeriod");
 
-    const filter: Record<string, unknown> = { societyId };
+    const filter: Record<string, unknown> = {};
+    if (societyId) {
+      if (!/^[a-fA-F0-9]{24}$/.test(societyId)) {
+        return apiError("Invalid societyId.", 400);
+      }
+      filter.societyId = societyId;
+    }
     if (status) filter.status = status;
 
     const skip = (page - 1) * limit;

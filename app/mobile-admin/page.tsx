@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/app/lib/utils";
 import { formatNumber } from "@/app/lib/utils";
+import { apiFetch } from "@/app/lib/api";
 import {
   useAuth,
   useSocieties,
@@ -92,7 +93,7 @@ export default function MobileAdminPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 text-foreground">
+    <div className="mobile-admin-compact min-h-screen bg-gray-50 text-foreground">
       {/* Mobile top bar */}
       <header className="fixed top-0 left-0 right-0 z-40 bg-background/80 backdrop-blur border-b border-border/60">
         <div className="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -863,6 +864,152 @@ function MobileMembers({
  * Admin Section
  * ======================================================================== */
 
+type AssignmentRequest = {
+  _id: string;
+  status: "pending" | "approved" | "rejected";
+  relationship: string;
+  createdAt?: string;
+  userId: { name?: string; email?: string; phone?: string } | string;
+  flatId:
+    | {
+        number?: string;
+        buildingId?: { name?: string } | string;
+        wingId?: { name?: string } | string;
+      }
+    | string;
+};
+
+function MobileAssignmentRequests() {
+  const [requests, setRequests] = useState<AssignmentRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionId, setActionId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const result = await apiFetch<{ associations: AssignmentRequest[] }>("/flat-associations");
+      setRequests(result.associations ?? []);
+      setError("");
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not load assignment requests.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
+
+  async function review(requestId: string, action: "approve" | "reject") {
+    if (action === "reject" && !window.confirm("Reject this flat assignment request?")) {
+      return;
+    }
+
+    setActionId(requestId);
+    setError("");
+
+    try {
+      await apiFetch(`/flat-associations/${requestId}`, {
+        method: "PATCH",
+        body: { action },
+      });
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not update this request.");
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-card">
+      <div className="flex items-start justify-between gap-3 border-b border-border/70 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-foreground">Flat assignment requests</h3>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
+            Residents can submit their building, wing, and flat details directly. Review them here.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-card text-foreground transition-colors hover:bg-muted"
+          aria-label="Refresh assignment requests"
+        >
+          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+        </button>
+      </div>
+
+      {error && <p className="border-b border-destructive/20 bg-destructive/[0.06] px-4 py-2.5 text-[11px] text-destructive">{error}</p>}
+
+      <div className="space-y-2 p-3">
+        {loading ? (
+          [1, 2].map((item) => <div key={item} className="skeleton-shimmer h-24 rounded-lg bg-muted" />)
+        ) : requests.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-border/80 px-3 py-6 text-center">
+            <p className="text-sm font-medium text-foreground">No assignment requests</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">New resident requests will appear here.</p>
+          </div>
+        ) : (
+          requests.map((request) => {
+            const resident = typeof request.userId === "object" ? request.userId : null;
+            const flat = typeof request.flatId === "object" ? request.flatId : null;
+            const building = flat?.buildingId && typeof flat.buildingId === "object" ? flat.buildingId.name : "";
+            const wing = flat?.wingId && typeof flat.wingId === "object" ? flat.wingId.name : "";
+            const isPending = request.status === "pending";
+
+            return (
+              <article key={request._id} className="rounded-lg border border-border/70 p-3">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-foreground">{resident?.name ?? "Resident"}</p>
+                    <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{resident?.email ?? resident?.phone ?? "Resident request"}</p>
+                  </div>
+                  <span className={cn(
+                    "rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize",
+                    request.status === "approved" && "border-emerald-200 bg-emerald-50 text-emerald-700",
+                    request.status === "rejected" && "border-rose-200 bg-rose-50 text-rose-700",
+                    request.status === "pending" && "border-amber-200 bg-amber-50 text-amber-700",
+                  )}>{request.status}</span>
+                </div>
+                <p className="mt-2 text-xs font-medium text-foreground">
+                  {[building, wing, flat?.number].filter(Boolean).join(" · ") || "Flat details pending"}
+                </p>
+                <p className="mt-1 text-[11px] capitalize text-muted-foreground">
+                  {request.relationship.replaceAll("_", " ")}
+                  {request.createdAt ? ` · ${new Date(request.createdAt).toLocaleDateString()}` : ""}
+                </p>
+                {isPending && (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={actionId !== null}
+                      onClick={() => void review(request._id, "approve")}
+                      className="h-9 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {actionId === request._id ? "Updating..." : "Approve"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={actionId !== null}
+                      onClick={() => void review(request._id, "reject")}
+                      className="h-9 rounded-lg border border-border px-3 text-xs font-medium text-foreground transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
+
 function MobileAdminSection({
   currentSociety,
   adminUsers,
@@ -956,6 +1103,7 @@ function MobileAdminSection({
         </>
       ) : (
         <>
+          {canManage && <MobileAssignmentRequests />}
           <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-card">
             <div className="p-4">
               <h3 className="text-sm font-semibold text-foreground mb-3">
