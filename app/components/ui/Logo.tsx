@@ -21,7 +21,13 @@ export const Logo = forwardRef<HTMLImageElement, LogoProps>(
     const src = variant === "light" ? "/logo-light.png" : "/mainlogo.png";
 
     return (
-      <span className={cn("inline-flex items-center gap-2", className)}>
+      <span
+        className={cn(
+          "inline-flex items-center gap-2",
+          variant === "default" && "dark:rounded-md dark:bg-white dark:px-1 dark:py-0.5",
+          className,
+        )}
+      >
         <img
           ref={ref}
           src={src}

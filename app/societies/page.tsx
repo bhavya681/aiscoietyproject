@@ -10,6 +10,7 @@ import {
   Plus,
   Shield,
   Users,
+  X,
 } from "lucide-react";
 
 import AppShell from "../components/layout/AppShell";
@@ -40,6 +41,26 @@ type SocietiesResponse = {
   activeSocietyId: string | null;
 };
 
+type JoinPreviewResponse = {
+  society: { _id: string; name: string; slug: string };
+};
+
+type AssociationRequest = {
+  _id: string;
+  status: "pending" | "approved" | "rejected";
+  relationship: string;
+  createdAt?: string;
+  flatId:
+    | {
+        number: string;
+        buildingId?: { name: string } | string;
+        wingId?: { name: string } | string;
+      }
+    | string;
+};
+
+type AssociationResponse = { associations: AssociationRequest[] };
+
 const INPUT_CLASS =
   "h-10 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10";
 
@@ -52,6 +73,15 @@ export default function SocietiesPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [associationRequests, setAssociationRequests] = useState<AssociationRequest[]>([]);
+  const [joinPreview, setJoinPreview] = useState<JoinPreviewResponse | null>(null);
+  const [joinModalOpen, setJoinModalOpen] = useState(false);
+  const [buildingName, setBuildingName] = useState("");
+  const [wingName, setWingName] = useState("");
+  const [flatNumber, setFlatNumber] = useState("");
+  const [relationship, setRelationship] = useState<
+    "owner" | "tenant" | "family_member" | "authorized_occupant"
+  >("owner");
 
   const [newName, setNewName] = useState("");
   const [newAddress, setNewAddress] = useState("");
@@ -59,15 +89,19 @@ export default function SocietiesPage() {
 
   async function load() {
     try {
-      const [list, active] = await Promise.all([
+      const [list, active, requests] = await Promise.all([
         apiFetch<SocietiesResponse>("/societies"),
         apiFetch<CurrentSocietyResponse>("/societies/current").catch(() => null),
+        apiFetch<AssociationResponse>("/flat-associations").catch(
+          () => ({ associations: [] }),
+        ),
       ]);
 
       setSocieties(list.societies);
       setActiveSocietyId(list.activeSocietyId);
       setCurrent(active?.society ?? null);
       setCanManage(active?.canManage ?? false);
+      setAssociationRequests(requests.associations);
       setError("");
     } catch (caught) {
       setError(
@@ -83,10 +117,13 @@ export default function SocietiesPage() {
 
     async function run() {
       try {
-        const [list, active] = await Promise.all([
+        const [list, active, requests] = await Promise.all([
           apiFetch<SocietiesResponse>("/societies"),
           apiFetch<CurrentSocietyResponse>("/societies/current").catch(
             () => null
+          ),
+          apiFetch<AssociationResponse>("/flat-associations").catch(
+            () => ({ associations: [] }),
           ),
         ]);
 
@@ -98,6 +135,7 @@ export default function SocietiesPage() {
         setActiveSocietyId(list.activeSocietyId);
         setCurrent(active?.society ?? null);
         setCanManage(active?.canManage ?? false);
+        setAssociationRequests(requests.associations);
         setError("");
       } catch (caught) {
         if (!cancelled) {
@@ -179,22 +217,66 @@ export default function SocietiesPage() {
     setNotice("");
 
     try {
-      await apiFetch("/societies/join", {
-        method: "POST",
-        body: { inviteCode },
-      });
-
-      setInviteCode("");
-      await load();
-      setNotice("Joined the society.");
+      const preview = await apiFetch<JoinPreviewResponse>(
+        `/societies/join?inviteCode=${encodeURIComponent(inviteCode.trim())}`,
+      );
+      setJoinPreview(preview);
+      setBuildingName("");
+      setWingName("");
+      setFlatNumber("");
+      setJoinModalOpen(true);
     } catch (caught) {
       setError(
-        caught instanceof Error ? caught.message : "Could not join the society."
+        caught instanceof Error ? caught.message : "Could not find that society."
       );
     } finally {
       setBusy(false);
     }
   }
+
+  async function confirmJoinRequest(event: React.FormEvent) {
+    event.preventDefault();
+    if (!buildingName.trim() || !wingName.trim() || !flatNumber.trim()) {
+      setError("Enter your building, wing, and flat/room number first.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    setNotice("");
+
+    try {
+      await apiFetch("/societies/join", {
+        method: "POST",
+        body: {
+          inviteCode,
+          buildingName: buildingName.trim(),
+          wingName: wingName.trim(),
+          flatNumber: flatNumber.trim(),
+          relationship,
+        },
+      });
+
+      setInviteCode("");
+      setBuildingName("");
+      setWingName("");
+      setFlatNumber("");
+      setJoinModalOpen(false);
+      setJoinPreview(null);
+      await load();
+      setNotice("Request sent. A society admin must approve your flat assignment before you join.");
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not submit the flat assignment request."
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const pendingRequests = associationRequests.filter((request) => request.status === "pending");
 
   async function copyInviteCode() {
     if (!current) {
@@ -305,6 +387,39 @@ export default function SocietiesPage() {
             })
           )}
         </section>
+
+        {pendingRequests.length > 0 && (
+          <section className="rounded-2xl border border-amber-500/25 bg-amber-500/[0.06] p-5 shadow-card sm:p-6">
+            <div className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300">
+                <Users className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-medium text-foreground">Approval pending</h2>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                  Your society access will activate after a society admin approves the selected flat assignment.
+                </p>
+              </div>
+            </div>
+            <div className="mt-4 grid gap-2 sm:grid-cols-2">
+              {pendingRequests.map((request) => {
+                const flat = typeof request.flatId === "object" ? request.flatId : null;
+                const building = flat?.buildingId && typeof flat.buildingId === "object" ? flat.buildingId.name : "";
+                const wing = flat?.wingId && typeof flat.wingId === "object" ? flat.wingId.name : "";
+                return (
+                  <div key={request._id} className="rounded-xl border border-amber-500/20 bg-card/70 p-3">
+                    <p className="text-xs font-medium text-foreground">
+                      {building ? `${building} · ` : ""}{wing ? `${wing} · ` : ""}{flat?.number ?? "Flat assignment"}
+                    </p>
+                    <p className="mt-1 text-[11px] text-muted-foreground">
+                      {request.relationship.replace("_", " ")} · Waiting for society admin approval
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         <div className="grid gap-5 lg:grid-cols-2">
           <form
@@ -430,6 +545,110 @@ export default function SocietiesPage() {
               </div>
             </div>
           </section>
+        )}
+
+        {joinModalOpen && joinPreview && (
+          <div className="fixed inset-0 z-50 flex items-end justify-center bg-foreground/40 p-3 backdrop-blur-sm sm:items-center sm:p-6">
+            <form
+              onSubmit={confirmJoinRequest}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="join-society-dialog-title"
+              className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border/80 bg-card p-5 shadow-2xl sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
+                    Join request
+                  </p>
+                  <h2 id="join-society-dialog-title" className="mt-1 text-lg font-semibold text-foreground">
+                    Add your flat in {joinPreview.society.name}
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Enter the exact building, wing, and flat/room number. Your request will remain pending until the society admin verifies and approves it.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close join request"
+                  onClick={() => setJoinModalOpen(false)}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border text-muted-foreground transition hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                <p className="rounded-xl border border-primary/20 bg-primary/[0.04] px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+                  Enter the address exactly as it is known in your society. The admin will verify and approve it; no inventory needs to be created beforehand.
+                </p>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Building name</span>
+                  <input
+                    className={INPUT_CLASS}
+                    value={buildingName}
+                    onChange={(event) => setBuildingName(event.target.value)}
+                    placeholder="Building A"
+                    required
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Wing</span>
+                  <input
+                    className={INPUT_CLASS}
+                    value={wingName}
+                    onChange={(event) => setWingName(event.target.value)}
+                    placeholder="Wing B"
+                    required
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Flat / room number</span>
+                  <input
+                    className={INPUT_CLASS}
+                    value={flatNumber}
+                    onChange={(event) => setFlatNumber(event.target.value)}
+                    placeholder="B-204"
+                    required
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Your relationship to this flat</span>
+                  <select
+                    className={INPUT_CLASS}
+                    value={relationship}
+                    onChange={(event) => setRelationship(event.target.value as typeof relationship)}
+                  >
+                    <option value="owner">Owner</option>
+                    <option value="tenant">Tenant</option>
+                    <option value="family_member">Family member</option>
+                    <option value="authorized_occupant">Authorized occupant</option>
+                  </select>
+                </label>
+              </div>
+
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  type="button"
+                  onClick={() => setJoinModalOpen(false)}
+                  className="inline-flex h-10 items-center justify-center rounded-[10px] border border-border px-4 text-xs font-medium text-foreground transition hover:bg-muted"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy || !buildingName.trim() || !wingName.trim() || !flatNumber.trim()}
+                  className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {busy ? "Submitting request..." : "Send for admin approval"}
+                </button>
+              </div>
+            </form>
+          </div>
         )}
       </div>
     </AppShell>

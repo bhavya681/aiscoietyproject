@@ -73,14 +73,17 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid request body.", 400);
     }
 
-    const { inviteCode, flatId, relationship } = body as Record<string, unknown>;
+    const {
+      inviteCode,
+      flatId,
+      buildingName,
+      wingName,
+      flatNumber,
+      relationship,
+    } = body as Record<string, unknown>;
 
     if (typeof inviteCode !== "string" || !inviteCode.trim()) {
       return apiError("An invite code is required.", 400);
-    }
-
-    if (typeof flatId !== "string" || !isValidObjectId(flatId)) {
-      return apiError("Select a valid building, wing and flat before joining.", 400);
     }
 
     if (
@@ -98,20 +101,108 @@ export async function POST(request: NextRequest) {
       return apiError("No society matches that invite code.", 404);
     }
 
-    const flat = await Flat.findOne({
-      _id: flatId,
-      societyId: society._id,
-      active: true,
-    }).lean();
+    let flat;
 
-    if (!flat) return apiError("That flat is not available in this society.", 404);
+    if (typeof flatId === "string" && isValidObjectId(flatId)) {
+      flat = await Flat.findOne({
+        _id: flatId,
+        societyId: society._id,
+        active: true,
+      }).lean();
+
+      if (!flat) return apiError("That flat is not available in this society.", 404);
+    } else {
+      if (
+        typeof buildingName !== "string" ||
+        !buildingName.trim() ||
+        typeof wingName !== "string" ||
+        !wingName.trim() ||
+        typeof flatNumber !== "string" ||
+        !flatNumber.trim()
+      ) {
+        return apiError("Enter your building, wing, and flat/room number.", 400);
+      }
+
+      const normalizedBuildingName = buildingName.trim();
+      const normalizedWingName = wingName.trim();
+      const normalizedFlatNumber = flatNumber.trim();
+
+      if (normalizedBuildingName.length > 120) {
+        return apiError("Building name is too long.", 400);
+      }
+      if (normalizedWingName.length > 80) {
+        return apiError("Wing name is too long.", 400);
+      }
+      if (normalizedFlatNumber.length > 40) {
+        return apiError("Flat/room number is too long.", 400);
+      }
+
+      const building = await Building.findOneAndUpdate(
+        { societyId: society._id, name: normalizedBuildingName },
+        {
+          $setOnInsert: {
+            societyId: society._id,
+            name: normalizedBuildingName,
+            active: true,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).lean();
+
+      const wing = await Wing.findOneAndUpdate(
+        { societyId: society._id, buildingId: building._id, name: normalizedWingName },
+        {
+          $setOnInsert: {
+            societyId: society._id,
+            buildingId: building._id,
+            name: normalizedWingName,
+            active: true,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).lean();
+
+      flat = await Flat.findOneAndUpdate(
+        { societyId: society._id, wingId: wing._id, number: normalizedFlatNumber },
+        {
+          $setOnInsert: {
+            societyId: society._id,
+            buildingId: building._id,
+            wingId: wing._id,
+            number: normalizedFlatNumber,
+            bhkType: "Not specified",
+            status: "pending_approval",
+            active: true,
+          },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).lean();
+
+      if (flat.status === "vacant") {
+        await Flat.updateOne(
+          { _id: flat._id, societyId: society._id },
+          { $set: { status: "pending_approval" } },
+        );
+      }
+    }
 
     const existing = await Membership.findOne({
       userId: user.userId,
       societyId: society._id,
     });
 
-    if (existing?.status === "active") {
+    const existingRequest = await FlatMemberAssociation.findOne({
+      societyId: society._id,
+      userId: user.userId,
+      flatId: flat._id,
+      status: { $in: ["pending", "approved"] },
+    }).lean();
+
+    if (existingRequest?.status === "pending") {
+      return apiError("Your flat request is already pending society admin approval.", 409);
+    }
+
+    if (existingRequest?.status === "approved") {
       await User.findByIdAndUpdate(user.userId, { activeSocietyId: society._id });
       return apiSuccess(
         {
@@ -119,23 +210,13 @@ export async function POST(request: NextRequest) {
             _id: String(society._id),
             name: society.name,
             slug: society.slug,
-            role: existing.role,
+            role: existing?.role ?? "resident",
           },
           pendingApproval: false,
         },
-        "Switched to that society.",
+        "You are already approved for that flat.",
         200
       );
-    }
-
-    const existingRequest = await FlatMemberAssociation.findOne({
-      societyId: society._id,
-      userId: user.userId,
-      status: { $in: ["pending", "approved"] },
-    }).lean();
-
-    if (existingRequest?.status === "pending") {
-      return apiError("Your flat request is already pending society admin approval.", 409);
     }
 
     if (!existing) {
@@ -145,7 +226,7 @@ export async function POST(request: NextRequest) {
         role: "resident",
         status: "invited",
       });
-    } else {
+    } else if (existing.status !== "active") {
       existing.status = "invited";
       await existing.save();
     }

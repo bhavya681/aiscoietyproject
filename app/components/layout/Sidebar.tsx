@@ -23,8 +23,8 @@ import {
 import { apiFetch } from "@/app/lib/api";
 import type { Profile, Role, SocietySummary } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
-import { Logo } from "@/app/components/ui/Logo";
 import { cn } from "@/app/lib/utils";
+import { clearProfileCache } from "@/app/lib/profileCache";
 
 const WORKSPACE_NAVIGATION = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -73,44 +73,27 @@ type SidebarProps = {
 
 export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: SidebarProps) {
   const pathname = usePathname();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    return window.localStorage.getItem("societyai:sidebar-collapsed") === "true";
+  });
 
   function toggle() {
     const next = !collapsed;
     setCollapsed(next);
+    window.localStorage.setItem("societyai:sidebar-collapsed", String(next));
     onCollapse?.(next);
   }
 
-  const activeSocietyName = user?.activeSociety?.name || "No society selected";
-
   return (
     <aside
+      suppressHydrationWarning
       className={cn(
-        "sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-border/70 bg-card/35 transition-[width] duration-200 lg:flex",
+        "sticky top-0 hidden h-full shrink-0 flex-col border-r border-border/70 bg-card/35 transition-[width] duration-200 lg:flex",
         collapsed ? "w-[72px]" : "w-[252px]"
       )}
     >
-      <div className="flex h-16 items-center justify-between gap-2 border-b border-border/60 px-3">
-        <Link
-          href="/dashboard"
-          className={cn(
-            "flex min-w-0 items-center gap-2.5",
-            collapsed && "justify-center"
-          )}
-        >
-          <Logo size="md" className="shrink-0" />
-          {!collapsed && (
-            <span className="min-w-0">
-              <span className="block text-sm font-semibold tracking-tight text-foreground">
-                Society<span className="text-primary">AI</span>
-              </span>
-              <span className="block truncate text-[11px] text-muted-foreground">
-                {activeSocietyName}
-              </span>
-            </span>
-          )}
-        </Link>
-
+      <div className="flex h-14 items-center justify-end gap-2 border-b border-border/60 px-3">
         <button
           type="button"
           onClick={toggle}
@@ -209,7 +192,9 @@ function SocietySwitcher({
         body: { societyId },
       });
 
-      window.location.reload();
+      clearProfileCache();
+      window.dispatchEvent(new CustomEvent("societyai:profile-changed"));
+      setSwitching(false);
     } catch {
       setSwitching(false);
     }
@@ -355,6 +340,7 @@ function SidebarAccount({
       // Redirect regardless; the proxy will handle an expired session.
     } finally {
       setLoggingOut(false);
+      clearProfileCache();
       onNavigate?.();
       router.replace("/login");
       router.refresh();
@@ -482,21 +468,9 @@ export function MobileSidebar({
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-border/70 px-4">
-          <Link
-            href="/dashboard"
-            onClick={onClose}
-            className="flex items-center gap-2.5"
-          >
-            <Logo size="md" />
-            <span>
-              <span className="block text-sm font-semibold tracking-tight text-foreground">
-                Society<span className="text-primary">AI</span>
-              </span>
-              <span className="block text-[11px] text-muted-foreground">
-                Resident workspace
-              </span>
-            </span>
-          </Link>
+          <span className="text-sm font-semibold tracking-tight text-foreground">
+            Navigation
+          </span>
 
           <button
             type="button"

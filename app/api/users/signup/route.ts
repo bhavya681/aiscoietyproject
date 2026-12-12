@@ -129,22 +129,28 @@ export async function POST(request: NextRequest) {
         return apiError("No society matches that invite code.", 404);
       }
 
-      if (typeof flatId !== "string" || !isValidObjectId(flatId)) {
-        return apiError("Select a valid building, wing and flat before joining.", 400);
+      // Flat assignment is intentionally completed after signup. Keep the
+      // optional validation below for older clients that may still submit the
+      // assignment in the same request.
+      const hasFlatAssignment = flatId !== undefined || relationship !== undefined;
+      if (hasFlatAssignment) {
+        if (typeof flatId !== "string" || !isValidObjectId(flatId)) {
+          return apiError("Select a valid building, wing and flat before joining.", 400);
+        }
+
+        if (
+          typeof relationship !== "string" ||
+          !(ASSOCIATION_RELATIONSHIPS as readonly string[]).includes(relationship)
+        ) {
+          return apiError("Select how you are connected to this flat.", 400);
+        }
+
+        const flat = await Flat.findOne({ _id: flatId, societyId: society._id, active: true }).select("_id").lean();
+        if (!flat) return apiError("That flat is not available in this society.", 404);
+
+        joinFlatId = flatId;
+        joinRelationship = relationship;
       }
-
-      if (
-        typeof relationship !== "string" ||
-        !(ASSOCIATION_RELATIONSHIPS as readonly string[]).includes(relationship)
-      ) {
-        return apiError("Select how you are connected to this flat.", 400);
-      }
-
-      const flat = await Flat.findOne({ _id: flatId, societyId: society._id, active: true }).select("_id").lean();
-      if (!flat) return apiError("That flat is not available in this society.", 404);
-
-      joinFlatId = flatId;
-      joinRelationship = relationship;
     }
 
     const existingUser = await User.findOne({ email: normalizedEmail });
@@ -210,14 +216,16 @@ export async function POST(request: NextRequest) {
         status: "invited",
       });
 
-      await FlatMemberAssociation.create({
-        societyId: society._id,
-        flatId: joinFlatId,
-        userId: user._id,
-        relationship: joinRelationship,
-        status: "pending",
-        isPrimary: false,
-      });
+      if (joinFlatId && joinRelationship) {
+        await FlatMemberAssociation.create({
+          societyId: society._id,
+          flatId: joinFlatId,
+          userId: user._id,
+          relationship: joinRelationship,
+          status: "pending",
+          isPrimary: false,
+        });
+      }
 
       societyNameOut = society.name;
       roleOut = "resident";

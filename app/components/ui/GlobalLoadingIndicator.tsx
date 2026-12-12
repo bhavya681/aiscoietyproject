@@ -1,31 +1,62 @@
 "use client";
 
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Logo } from "@/app/components/ui/Logo";
+
+type RequestDetail = {
+  state?: string;
+  method?: string;
+};
 
 export default function GlobalLoadingIndicator() {
-  const [pending, setPending] = useState(0);
+  const [pending, setPending] = useState({ total: 0, mutations: 0 });
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     function handleRequest(event: Event) {
-      const state = (event as CustomEvent<{ state?: string }>).detail?.state;
-      setPending((current) => state === "start" ? current + 1 : Math.max(0, current - 1));
+      const detail = (event as CustomEvent<RequestDetail>).detail;
+      const isMutation = detail?.method !== "GET";
+
+      setPending((current) => {
+        if (detail?.state === "start") {
+          return {
+            total: current.total + 1,
+            mutations: current.mutations + (isMutation ? 1 : 0),
+          };
+        }
+
+        return {
+          total: Math.max(0, current.total - 1),
+          mutations: Math.max(0, current.mutations - (isMutation ? 1 : 0)),
+        };
+      });
     }
 
     window.addEventListener("societyai:request", handleRequest);
     return () => window.removeEventListener("societyai:request", handleRequest);
   }, []);
 
-  if (pending === 0) return null;
+  useEffect(() => {
+    const timer = window.setTimeout(
+      () => setVisible(pending.total > 0),
+      pending.total > 0 ? 220 : 0,
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [pending.total]);
+
+  if (!visible) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-0 z-[100]" role="status" aria-live="polite" aria-label="Working">
-      <div className="h-0.5 w-full overflow-hidden bg-primary/15">
-        <div className="h-full w-1/3 animate-loading-bar rounded-full bg-primary" />
-      </div>
-      <div className="absolute right-3 top-3 hidden items-center gap-2 rounded-full border border-border/70 bg-card/95 px-3 py-1.5 text-[11px] font-medium text-foreground shadow-lg backdrop-blur sm:flex">
-        <Logo size="sm" />
-        <span>Saving changes…</span>
+    <div
+      className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-[100] max-w-[calc(100vw-2rem)] sm:right-6"
+      role="status"
+      aria-live="polite"
+      aria-label={pending.mutations > 0 ? "Saving changes" : "Loading"}
+    >
+      <div className="flex items-center gap-2 rounded-xl border border-border/80 bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg backdrop-blur-xl">
+        <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
+        <span>{pending.mutations > 0 ? "Saving changes..." : "Loading..."}</span>
       </div>
     </div>
   );

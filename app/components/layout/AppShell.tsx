@@ -4,9 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
-import { apiFetch } from "@/app/lib/api";
-import type { Profile, ProfileResponse, Role } from "@/app/lib/types";
+import type { Profile, Role } from "@/app/lib/types";
 import GlobalLoadingIndicator from "@/app/components/ui/GlobalLoadingIndicator";
+import { getCachedProfile, readCachedProfile } from "@/app/lib/profileCache";
 
 /**
  * Shared chrome for every signed-in page.
@@ -21,27 +21,33 @@ export default function AppShell({
   children: ReactNode;
   fullBleed?: boolean;
 }) {
-  const [user, setUser] = useState<Profile | null>(null);
+  const [user, setUser] = useState<Profile | null>(() => readCachedProfile());
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadProfile() {
-      try {
-        const data = await apiFetch<ProfileResponse>("/users/profile");
-
-        if (!cancelled) {
-          setUser(data.profile);
-        }
-      } catch (error) {
-        console.error("Failed to load profile:", error);
+      const profile = await getCachedProfile();
+      if (!cancelled) {
+        setUser(profile);
       }
     }
 
     loadProfile();
 
+    const refreshProfile = () => {
+      getCachedProfile(true).then((profile) => {
+        if (!cancelled) {
+          setUser(profile);
+        }
+      });
+    };
+
+    window.addEventListener("societyai:profile-changed", refreshProfile);
+
     return () => {
       cancelled = true;
+      window.removeEventListener("societyai:profile-changed", refreshProfile);
     };
   }, []);
 
@@ -56,18 +62,18 @@ export default function AppShell({
     : undefined;
 
   return (
-    <div className="min-h-dvh bg-background selection:bg-primary/20">
+    <div className="flex h-dvh flex-col overflow-hidden bg-background selection:bg-primary/20">
       <GlobalLoadingIndicator />
       <Navbar user={user} role={sidebarRole} isPlatformAdmin={isPlatformAdmin} />
 
-      <div className="flex justify-center">
+      <div className="flex min-h-0 flex-1 justify-center">
         <Sidebar role={sidebarRole} user={user} isPlatformAdmin={isPlatformAdmin} />
 
         <main
           className={
             fullBleed
-              ? "h-[calc(100dvh-3.5rem)] min-w-0 flex-1 overflow-hidden lg:h-dvh"
-              : "min-w-0 w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10"
+              ? "h-full min-h-0 min-w-0 flex-1 overflow-hidden"
+              : "min-h-0 min-w-0 w-full max-w-[1600px] flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6 sm:py-8 lg:px-10 lg:py-10"
           }
         >
           {children}

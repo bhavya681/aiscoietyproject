@@ -30,9 +30,14 @@ export async function apiFetch<T = unknown>(
   options: ApiOptions = {}
 ): Promise<T> {
   const { body, headers, ...rest } = options;
+  const method = (options.method ?? "GET").toUpperCase();
 
   if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("societyai:request", { detail: { state: "start" } }));
+    window.dispatchEvent(
+      new CustomEvent("societyai:request", {
+        detail: { state: "start", method },
+      }),
+    );
   }
 
   let response: Response;
@@ -48,7 +53,11 @@ export async function apiFetch<T = unknown>(
     });
   } finally {
     if (typeof window !== "undefined") {
-      window.dispatchEvent(new CustomEvent("societyai:request", { detail: { state: "end" } }));
+      window.dispatchEvent(
+        new CustomEvent("societyai:request", {
+          detail: { state: "end", method },
+        }),
+      );
     }
   }
 

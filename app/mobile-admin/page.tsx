@@ -1,8 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { usePathname, useRouter } from "next/navigation";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   FileText,
@@ -49,10 +48,12 @@ const TABS = [
   { href: "/mobile-admin/admin", label: "Admin", icon: Shield },
 ] as const;
 
+type MobileTabHref = (typeof TABS)[number]["href"];
+
 export default function MobileAdminPage() {
   const router = useRouter();
-  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [activeTabHref, setActiveTabHref] = useState<MobileTabHref>("/mobile-admin");
 
   const { user, token, signIn, signOut, loading: authLoading } = useAuth();
   const { data: societies, loading: societiesLoading } = useSocieties();
@@ -68,9 +69,16 @@ export default function MobileAdminPage() {
   const { data: platformSocieties } = usePlatformSocieties();
   const { data: platformUsers } = usePlatformUsers();
 
-  const activeTab = TABS.find((t) => pathname === t.href || pathname.startsWith(t.href + "/"));
+  const activeTab = TABS.find((t) => t.href === activeTabHref);
   const isPlatformAdmin = user?.role === "admin" || user?.platformAdmin === true;
   const canManage = currentSociety?.canManage ?? false;
+
+  function selectTab(href: MobileTabHref) {
+    if (href !== activeTabHref) {
+      setActiveTabHref(href);
+    }
+    setMobileMenuOpen(false);
+  }
 
   useEffect(() => {
     if (token && !user) {
@@ -179,14 +187,12 @@ export default function MobileAdminPage() {
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
           {TABS.map((tab) => {
-            const active = pathname === tab.href;
+            const active = activeTabHref === tab.href;
             return (
               <button
                 key={tab.href}
-                onClick={() => {
-                  router.push(tab.href);
-                  setMobileMenuOpen(false);
-                }}
+                type="button"
+                onClick={() => selectTab(tab.href)}
                 className={cn(
                   "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors text-left",
                   active
@@ -222,11 +228,12 @@ export default function MobileAdminPage() {
         >
           <div className="flex h-16 items-center justify-around px-2">
             {TABS.map((tab) => {
-              const active = pathname === tab.href;
+              const active = activeTabHref === tab.href;
               return (
                 <button
                   key={tab.href}
-                  onClick={() => router.push(tab.href)}
+                  type="button"
+                  onClick={() => selectTab(tab.href)}
                   className={cn(
                     "flex flex-col items-center gap-1 px-2 py-1.5 text-xs font-medium transition-colors",
                     active
@@ -262,6 +269,7 @@ export default function MobileAdminPage() {
               refetchMaintenance={refetchMaintenance}
               refetchAdminUsers={refetchAdminUsers}
               refetchSociety={refetchSociety}
+              onNavigate={selectTab}
               canManage={canManage}
               isPlatformAdmin={isPlatformAdmin}
             />
@@ -305,6 +313,7 @@ function MobileDashboard({
   refetchMaintenance,
   refetchAdminUsers,
   refetchSociety,
+  onNavigate,
   canManage,
   isPlatformAdmin,
 }: {
@@ -320,6 +329,7 @@ function MobileDashboard({
   refetchMaintenance: () => void;
   refetchAdminUsers: () => void;
   refetchSociety: () => void;
+  onNavigate: (href: MobileTabHref) => void;
   canManage: boolean;
   isPlatformAdmin: boolean;
 }) {
@@ -385,12 +395,13 @@ function MobileDashboard({
       <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-card">
         <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
           <h3 className="text-sm font-semibold text-foreground">Recent Bills</h3>
-          <Link
-            href="/mobile-admin/bills"
+          <button
+            type="button"
+            onClick={() => onNavigate("/mobile-admin/bills")}
             className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
           >
             View all
-          </Link>
+          </button>
         </div>
         <div className="divide-y divide-border/60">
           {(billList?.slice(0, 5) ?? []).map((bill: any) => (
@@ -434,12 +445,13 @@ function MobileDashboard({
         <section className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-card">
           <div className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3">
             <h3 className="text-sm font-semibold text-foreground">Pending Maintenance</h3>
-            <Link
-              href="/mobile-admin/maintenance"
+            <button
+              type="button"
+              onClick={() => onNavigate("/mobile-admin/maintenance")}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
             >
               View all
-            </Link>
+            </button>
           </div>
           <div className="divide-y divide-border/60">
             {(maintenanceList?.slice(0, 5) ?? []).map((m: any) => (

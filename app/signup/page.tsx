@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowRight,
+  Building2,
   Eye,
   EyeOff,
   LockKeyhole,
@@ -53,6 +54,11 @@ export default function SignupPage() {
     setForm((previous) => ({ ...previous, [field]: value }));
   }
 
+  function selectSocietyMode(mode: SocietyMode) {
+    updateField("societyMode", mode);
+    setError("");
+  }
+
   async function handleSignup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -61,7 +67,10 @@ export default function SignupPage() {
 
     try {
       // No role is sent: the server always creates resident accounts.
-      await apiFetch("/users/signup", { method: "POST", body: form });
+      await apiFetch("/users/signup", {
+        method: "POST",
+        body: form,
+      });
       router.push("/login");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Signup failed.");
@@ -122,14 +131,14 @@ export default function SignupPage() {
 
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-foreground">
-            Flat / house address
+            Home address
           </span>
           <span className="relative block">
             <MapPin className="pointer-events-none absolute left-3.5 top-3.5 h-4 w-4 text-muted-foreground" />
             <textarea
               value={form.address}
               onChange={(event) => updateField("address", event.target.value)}
-              placeholder="Flat number, building, society"
+              placeholder="Street, locality, city"
               required
               rows={3}
               autoComplete="street-address"
@@ -139,12 +148,9 @@ export default function SignupPage() {
         </label>
 
         <fieldset className="rounded-xl border border-border/70 bg-muted/20 p-3.5">
-          <legend className="px-1 text-xs font-medium text-foreground">
-            Society
-          </legend>
+          <legend className="px-1 text-xs font-medium text-foreground">Society access</legend>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
-            Create a society and become its owner, or join one with the invite
-            code shared by its admin.
+            Choose whether to create a society or join one with an invite code. Your building, wing, and flat will be selected after signup when you complete the join request.
           </p>
 
           <div className="mt-3 grid grid-cols-2 gap-2">
@@ -155,13 +161,14 @@ export default function SignupPage() {
                 <button
                   key={mode}
                   type="button"
-                  onClick={() => updateField("societyMode", mode)}
-                  className={`h-9 rounded-[9px] border text-xs font-medium transition-colors ${
+                  onClick={() => selectSocietyMode(mode)}
+                  className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-[9px] border text-xs font-medium transition-colors ${
                     active
                       ? "border-primary/40 bg-accent text-accent-foreground"
                       : "border-border bg-card text-muted-foreground hover:bg-muted"
                   }`}
                 >
+                  {mode === "create" && <Building2 className="h-3.5 w-3.5" />}
                   {mode === "create" ? "Create new" : "Join existing"}
                 </button>
               );
@@ -170,36 +177,33 @@ export default function SignupPage() {
 
           {form.societyMode === "create" ? (
             <label className="mt-3 block">
-              <span className="mb-1.5 block text-xs font-medium text-foreground">
-                Society name
-              </span>
+              <span className="mb-1.5 block text-xs font-medium text-foreground">Society name</span>
               <input
                 type="text"
                 value={form.societyName}
-                onChange={(event) =>
-                  updateField("societyName", event.target.value)
-                }
+                onChange={(event) => updateField("societyName", event.target.value)}
                 placeholder="Palm Grove Residency"
                 required
                 className="h-10 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10"
               />
             </label>
           ) : (
-            <label className="mt-3 block">
-              <span className="mb-1.5 block text-xs font-medium text-foreground">
-                Invite code
-              </span>
-              <input
-                type="text"
-                value={form.inviteCode}
-                onChange={(event) =>
-                  updateField("inviteCode", event.target.value.toUpperCase())
-                }
-                placeholder="A1B2C3D4"
-                required
-                className="h-10 w-full rounded-[10px] border border-input bg-card px-3.5 font-mono text-sm uppercase tracking-[0.18em] text-foreground outline-none transition placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10"
-              />
-            </label>
+            <div className="mt-3 space-y-2.5">
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-medium text-foreground">Society invite code</span>
+                <input
+                  type="text"
+                  value={form.inviteCode}
+                  onChange={(event) => updateField("inviteCode", event.target.value.toUpperCase())}
+                  placeholder="A1B2C3D4"
+                  required
+                  className="h-10 w-full rounded-[10px] border border-input bg-card px-3.5 font-mono text-sm uppercase tracking-[0.18em] text-foreground outline-none transition placeholder:tracking-normal placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10"
+                />
+              </label>
+              <p className="text-[11px] leading-relaxed text-muted-foreground">
+                After signup, sign in to select your building, wing, and flat/room. A society admin must approve the assignment before access is activated.
+              </p>
+            </div>
           )}
         </fieldset>
 

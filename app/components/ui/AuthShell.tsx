@@ -11,8 +11,8 @@ const FEATURES = [
 
 export default function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-dvh bg-background lg:grid lg:grid-cols-[1.02fr_1fr]">
-      <section className="relative hidden overflow-hidden bg-[#101713] p-10 text-[#f3f7f4] lg:flex lg:flex-col lg:justify-between xl:p-14">
+    <main className="h-dvh overflow-hidden bg-background lg:grid lg:grid-cols-[1.02fr_1fr]">
+      <section className="relative hidden h-full overflow-hidden bg-[#101713] p-10 text-[#f3f7f4] lg:flex lg:flex-col lg:justify-between xl:p-14">
         <div className="pointer-events-none absolute inset-0 bg-app-grid text-white/[0.055]" />
         <div className="pointer-events-none absolute -right-32 top-1/4 h-96 w-96 rounded-full bg-primary/15 blur-3xl" />
 
@@ -53,8 +53,8 @@ export default function AuthShell({ children }: { children: ReactNode }) {
         </p>
       </section>
 
-      <section className="flex min-h-dvh flex-col justify-center px-5 py-10 sm:px-10 lg:px-14">
-        <div className="mx-auto w-full max-w-[420px]">
+      <section className="flex h-full min-h-0 flex-col justify-start overflow-x-hidden overflow-y-auto overscroll-contain px-5 py-8 sm:px-10 sm:py-10 lg:justify-center lg:px-14">
+        <div className="mx-auto w-full max-w-[420px] pb-2">
           <Link
             href="/"
             className="mb-10 inline-flex items-center gap-2.5 lg:hidden"
