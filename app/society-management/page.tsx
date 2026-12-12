@@ -28,7 +28,7 @@ const primaryBtn =
 const ghostBtn =
   "rounded-[10px] border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground";
 
-const BHK_PRESETS = ["1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK"] as const;
+const BHK_PRESETS = ["1 RK", "1 BHK", "2 BHK", "3 BHK", "4 BHK", "5 BHK"] as const;
 const CUSTOM_BHK = "__custom__";
 
 function BhkPicker({
@@ -98,6 +98,7 @@ export default function SocietyManagementPage() {
   const [requests, setRequests] = useState<Association[]>([]);
   const [members, setMembers] = useState<Array<{ _id: string; name: string; email: string; role: string }>>([]);
   const [tab, setTab] = useState("structure");
+  const [highlightedRequestId, setHighlightedRequestId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -114,9 +115,14 @@ export default function SocietyManagementPage() {
   const [customBhk, setCustomBhk] = useState("");
 
   const [rates, setRates] = useState<Rate[]>([]);
+  const [rateInputs, setRateInputs] = useState<Record<string, string>>({});
+  const [savingRates, setSavingRates] = useState(false);
   const [rateBhkPreset, setRateBhkPreset] = useState<string>("2 BHK");
   const [rateCustomBhk, setRateCustomBhk] = useState("");
   const [rateAmount, setRateAmount] = useState("");
+  const [sendPeriod, setSendPeriod] = useState(() => new Date().toISOString().slice(0, 7));
+  const [sendDueDate, setSendDueDate] = useState(() => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+  const [sendingBills, setSendingBills] = useState(false);
   const [toUserId, setToUserId] = useState("");
 
   async function load() {
@@ -138,11 +144,31 @@ export default function SocietyManagementPage() {
     }
   }
 
-  // The loader intentionally runs once for the active society on mount.
+  // Deep links from notifications: ?tab=requests&associationId=<id> opens the
+  // approval queue with that request highlighted.
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(), 0);
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      if (tabParam && ["structure", "requests", "rates", "transfer"].includes(tabParam)) setTab(tabParam);
+      const associationId = params.get("associationId");
+      if (associationId) {
+        setHighlightedRequestId(associationId);
+        setTab("requests");
+      }
+      void load();
+    }, 0);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Bring the linked request into view once the queue has loaded.
+  useEffect(() => {
+    if (loading || tab !== "requests" || !highlightedRequestId) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(`association-request-${highlightedRequestId}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loading, tab, highlightedRequestId, requests]);
 
   async function act<T>(action: () => Promise<T>, success: string): Promise<T | undefined> {
     setLoading(true);
@@ -239,6 +265,80 @@ export default function SocietyManagementPage() {
     ).then(() => setRateAmount(""));
   }
 
+  // Latest society-level rate configured for a BHK type (rates arrive sorted
+  // newest first), plus how many flats use that type.
+  function societyRateFor(bhkType: string) {
+    return rates.find((rate) => rate.scope === "society" && rate.bhkType === bhkType);
+  }
+  const flatCountByBhk = hierarchy.reduce<Record<string, number>>((counts, building) => {
+    for (const wing of building.wings) for (const flat of wing.flats) counts[flat.bhkType] = (counts[flat.bhkType] ?? 0) + 1;
+    return counts;
+  }, {});
+
+  async function saveAllRates() {
+    const entries = BHK_PRESETS.map((bhkType) => ({ bhkType, amount: rateInputs[bhkType]?.trim() ?? "" })).filter(
+      (entry) => entry.amount !== "",
+    );
+    if (entries.length === 0) {
+      setError("Enter a monthly amount for at least one BHK type (1 RK, 1 BHK, 2 BHK…).");
+      return;
+    }
+    setSavingRates(true);
+    setError("");
+    setNotice("");
+    try {
+      for (const entry of entries) {
+        await apiFetch("/maintenance-config", {
+          method: "POST",
+          body: { scope: "society", bhkType: entry.bhkType, amount: Number(entry.amount), effectiveFrom: new Date().toISOString() },
+        });
+      }
+      setRateInputs({});
+      setNotice(`Maintenance rates saved for ${entries.map((entry) => entry.bhkType).join(", ")}.`);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save maintenance rates.");
+    } finally {
+      setSavingRates(false);
+    }
+  }
+
+  async function sendBillsToAll() {
+    if (!sendPeriod) {
+      setError("Choose the billing period month.");
+      return;
+    }
+    if (!sendDueDate) {
+      setError("Choose a due date for these bills.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Send ${sendPeriod} maintenance bills to all approved flats at their BHK rates (1 RK / 1 BHK / 2 BHK…)? Each resident will be notified.`,
+      )
+    )
+      return;
+    setSendingBills(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiFetch<{ created: unknown[]; skipped: string[] }>("/billing/generate-flats", {
+        method: "POST",
+        body: { billingPeriod: sendPeriod, dueDate: sendDueDate, reason: `Maintenance for ${sendPeriod}` },
+      });
+      const createdCount = result.created?.length ?? 0;
+      const skipped = result.skipped ?? [];
+      setNotice(
+        `Bills sent to ${createdCount} flat(s) for ${sendPeriod}.${skipped.length > 0 ? ` Skipped: ${skipped.join(", ")}.` : ""}`,
+      );
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not send maintenance bills.");
+    } finally {
+      setSendingBills(false);
+    }
+  }
+
   function changeBuilding() {
     setSelectedBuilding("");
     setSelectedWing("");
@@ -279,7 +379,7 @@ export default function SocietyManagementPage() {
         <div className="flex flex-wrap gap-2">
           {[
             ["structure", "Buildings & flats"],
-            ["requests", "Assignment requests"],
+            ["requests", `Assignment requests${requests.filter((r) => r.status === "pending").length > 0 ? ` (${requests.filter((r) => r.status === "pending").length})` : ""}`],
             ["rates", "Maintenance rates"],
             ["transfer", "Transfer admin"],
           ].map(([key, label]) => (
@@ -532,7 +632,11 @@ export default function SocietyManagementPage() {
                   .filter(Boolean)
                   .join(" · ");
                 return (
-                  <div key={request._id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 p-3">
+                  <div
+                    key={request._id}
+                    id={`association-request-${request._id}`}
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${highlightedRequestId === request._id ? "border-primary bg-primary/5 ring-2 ring-primary/20" : "border-border/70"}`}
+                  >
                     <div>
                       <p className="text-sm font-medium">{user?.name ?? "Resident"}</p>
                       <p className="text-xs text-muted-foreground">
@@ -568,29 +672,94 @@ export default function SocietyManagementPage() {
         )}
 
         {tab === "rates" && (
-          <section className="rounded-2xl border border-border/80 bg-card p-5">
-            <h2 className="text-sm font-semibold">Society-level BHK maintenance</h2>
-            <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
-              <BhkPicker preset={rateBhkPreset} onPreset={setRateBhkPreset} custom={rateCustomBhk} onCustom={setRateCustomBhk} />
-              <label className="block">
-                <span className="mb-1.5 block text-xs font-medium text-foreground">Monthly amount (₹)</span>
-                <input className={input} value={rateAmount} onChange={(event) => setRateAmount(event.target.value)} type="number" min="0" placeholder="Monthly ₹" />
-              </label>
-              <button className={primaryBtn} disabled={!effectiveRateBhk || !rateAmount} onClick={() => void addRate()}>
-                Save rate
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-border/80 bg-card p-5">
+              <h2 className="text-sm font-semibold">Maintenance rates by BHK type</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                1 RK, 1 BHK, 2 BHK and other flat types have different maintenance. Enter the monthly amount for each
+                type — leave a row blank to keep its current rate — then save once.
+              </p>
+              <div className="mt-4 space-y-2">
+                {BHK_PRESETS.map((bhkType) => {
+                  const current = societyRateFor(bhkType);
+                  const flatCount = flatCountByBhk[bhkType] ?? 0;
+                  return (
+                    <div key={bhkType} className="grid items-center gap-2 rounded-xl border border-border/70 p-3 sm:grid-cols-[140px_minmax(0,1fr)_150px]">
+                      <span className="text-sm font-medium text-foreground">{bhkType}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {current
+                          ? `Current ₹${(current.amountPaise / 100).toLocaleString("en-IN")}/month`
+                          : "No rate set yet"}
+                        {` · ${flatCount} flat${flatCount === 1 ? "" : "s"}`}
+                      </span>
+                      <input
+                        className={input}
+                        type="number"
+                        min="0"
+                        value={rateInputs[bhkType] ?? ""}
+                        onChange={(event) => setRateInputs((prev) => ({ ...prev, [bhkType]: event.target.value }))}
+                        placeholder="Monthly ₹"
+                        aria-label={`Monthly amount for ${bhkType}`}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <button className={`${primaryBtn} mt-4`} disabled={savingRates} onClick={() => void saveAllRates()}>
+                {savingRates ? "Saving…" : "Save all rates"}
               </button>
-            </div>
-            <div className="mt-5 space-y-2">
-              {rates.map((rate, index) => (
-                <div key={`${rate.scope}-${rate.bhkType}-${index}`} className="flex justify-between rounded-xl border border-border/70 p-3 text-xs">
-                  <span>
-                    {rate.scope} · {rate.bhkType}
-                  </span>
-                  <span>₹{(rate.amountPaise / 100).toLocaleString("en-IN")}</span>
+
+              <div className="mt-6 border-t border-border/60 pt-4">
+                <h3 className="text-xs font-semibold text-foreground">Custom BHK type rate</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px_auto] sm:items-end">
+                  <BhkPicker preset={rateBhkPreset} onPreset={setRateBhkPreset} custom={rateCustomBhk} onCustom={setRateCustomBhk} />
+                  <label className="block">
+                    <span className="mb-1.5 block text-xs font-medium text-foreground">Monthly amount (₹)</span>
+                    <input className={input} value={rateAmount} onChange={(event) => setRateAmount(event.target.value)} type="number" min="0" placeholder="Monthly ₹" />
+                  </label>
+                  <button className={primaryBtn} disabled={!effectiveRateBhk || !rateAmount} onClick={() => void addRate()}>
+                    Save rate
+                  </button>
                 </div>
-              ))}
-            </div>
-          </section>
+              </div>
+
+              <div className="mt-6 space-y-2">
+                <h3 className="text-xs font-semibold text-foreground">Configured rates</h3>
+                {rates.length === 0 && <p className="text-xs text-muted-foreground">No rates configured yet.</p>}
+                {rates.map((rate, index) => (
+                  <div key={`${rate.scope}-${rate.bhkType}-${index}`} className="flex justify-between rounded-xl border border-border/70 p-3 text-xs">
+                    <span>
+                      {rate.scope} · {rate.bhkType}
+                    </span>
+                    <span>₹{(rate.amountPaise / 100).toLocaleString("en-IN")}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-primary/25 bg-primary/[0.03] p-5">
+              <h2 className="text-sm font-semibold">Send maintenance bills to everyone</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Sends one bill for the selected month to every approved flat at its own BHK rate above (1 RK / 1 BHK /
+                2 BHK…). Each resident is notified with a link to their invoice. Flats already billed for this month,
+                or without any rate, are skipped.
+              </p>
+              <div className="mt-4 grid gap-3 sm:grid-cols-[180px_180px_auto] sm:items-end">
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Billing month</span>
+                  <input className={input} type="month" value={sendPeriod} onChange={(event) => setSendPeriod(event.target.value)} />
+                </label>
+                <label className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Due date</span>
+                  <input className={input} type="date" value={sendDueDate} onChange={(event) => setSendDueDate(event.target.value)} />
+                </label>
+                <button className={primaryBtn} disabled={sendingBills || !sendPeriod || !sendDueDate} onClick={() => void sendBillsToAll()}>
+                  {sendingBills ? "Sending…" : "Send to all everyone"}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-muted-foreground">Tip: keep the due date on or after today so the rates you just saved apply.</p>
+            </section>
+          </div>
         )}
 
         {tab === "transfer" && (

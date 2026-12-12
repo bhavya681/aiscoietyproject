@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Check, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Bell, Check } from "lucide-react";
 import { apiFetch } from "@/app/lib/api";
 import { formatDateTime } from "@/app/lib/types";
+import { getNotificationLink } from "@/app/lib/notificationLinks";
 import EmptyState from "@/app/components/ui/EmptyState";
 import { TableSkeleton } from "@/app/components/ui/LoadingSkeleton";
 
@@ -24,6 +26,7 @@ type NotificationsResponse = {
 };
 
 export default function NotificationPanel() {
+  const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
@@ -75,6 +78,12 @@ export default function NotificationPanel() {
     }
   }
 
+  async function handleOpen(notification: Notification) {
+    if (!notification.read) await handleMarkRead(notification._id);
+    const link = getNotificationLink(notification);
+    if (link) router.push(link);
+  }
+
   async function handleMarkAllRead() {
     try {
       await Promise.all(
@@ -88,8 +97,6 @@ export default function NotificationPanel() {
       console.error("Failed to mark all as read:", err);
     }
   }
-
-  const unreadNotifications = notifications.filter((n) => !n.read).length;
 
   return (
     <section className="space-y-4">
@@ -142,12 +149,15 @@ export default function NotificationPanel() {
         />
       ) : (
         <div className="rounded-2xl border border-border/80 bg-card shadow-card divide-y divide-border/60">
-          {notifications.map((notification) => (
+          {notifications.map((notification) => {
+            const link = getNotificationLink(notification);
+            return (
             <div
               key={notification._id}
+              onClick={link ? () => void handleOpen(notification) : undefined}
               className={`flex items-start gap-3 p-4 transition-colors ${
                 !notification.read ? "bg-accent" : "hover:bg-muted/25"
-              }`}
+              } ${link ? "cursor-pointer" : ""}`}
             >
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
@@ -162,16 +172,15 @@ export default function NotificationPanel() {
                   </span>
                 </div>
                 <p className="mt-1 text-sm text-muted-foreground">{notification.message}</p>
-                {notification.metadata && Object.keys(notification.metadata).length > 0 && (
-                  <p className="mt-1 text-[11px] text-muted-foreground font-mono">
-                    {JSON.stringify(notification.metadata)}
-                  </p>
-                )}
+                {link && <p className="mt-1 text-[11px] font-medium text-primary">Tap to open →</p>}
               </div>
               {!notification.read && (
                 <button
                   type="button"
-                  onClick={() => handleMarkRead(notification._id)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleMarkRead(notification._id);
+                  }}
                   aria-label="Mark as read"
                   className="shrink-0 h-8 w-8 flex items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 >
@@ -179,7 +188,8 @@ export default function NotificationPanel() {
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </section>

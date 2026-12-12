@@ -4,9 +4,9 @@ import { getSocietyContext, requireSocietyAdmin } from "@/app/lib/society";
 import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
 import Flat from "@/app/models/Flat";
 import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
-import User from "@/app/models/User";
 import { validId } from "@/app/lib/hierarchy";
-import { notifyUserBestEffort } from "@/app/lib/notifications";
+import { notifySocietyAdminsBestEffort } from "@/app/lib/notifications";
+import { flatAssociationRequestLink } from "@/app/lib/notificationLinks";
 
 export async function GET(request: NextRequest) {
   const admin = await requireSocietyAdmin(request);
@@ -44,7 +44,14 @@ export async function POST(request: NextRequest) {
   if (existing) return apiError(existing.status === "approved" ? "You are already approved for this flat." : "A request for this flat is already pending.", 409);
   const association = await FlatMemberAssociation.create({ societyId: gate.context.societyId, flatId: flat._id, userId: gate.context.auth.userId, relationship: body.relationship, status: "pending", isPrimary: false });
   if (flat.status === "vacant") await Flat.updateOne({ _id: flat._id }, { $set: { status: "pending_approval" } });
-  const admins = await User.find({ _id: { $in: await (await import("@/app/models/Membership")).default.find({ societyId: gate.context.societyId, role: { $in: ["owner", "admin"] }, status: "active" }).distinct("userId") } }).select("_id").lean();
-  for (const admin of admins) await notifyUserBestEffort({ userId: String(admin._id), societyId: gate.context.societyId, type: "flat_association.requested", title: "New flat assignment request", message: `${gate.context.account.name} submitted a flat association request.`, metadata: { associationId: String(association._id), flatId: String(flat._id) }, idempotencyKey: `flat-request:${association._id}:${admin._id}` }).catch(() => undefined);
+  await notifySocietyAdminsBestEffort({
+    societyId: gate.context.societyId,
+    excludeUserId: gate.context.auth.userId,
+    type: "flat_association.requested",
+    title: "New flat assignment request",
+    message: `${gate.context.account.name} submitted a flat association request. Tap to approve or reject.`,
+    metadata: { associationId: String(association._id), flatId: String(flat._id), link: flatAssociationRequestLink(String(association._id)) },
+    idempotencyKeyFor: (adminUserId) => `flat-request:${association._id}:${adminUserId}`,
+  });
   return apiSuccess({ association }, "Flat association request submitted for approval.", 201);
 }

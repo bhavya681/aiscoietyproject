@@ -9,6 +9,7 @@ import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { Logo } from "@/app/components/ui/Logo";
 import { MobileSidebar } from "./Sidebar";
 import { ModeSwitcher } from "@/app/components/ui/ModeSwitcher";
+import NotificationBell from "@/app/components/notifications/NotificationBell";
 
 type NavbarProps = {
   user?: Profile | null;
@@ -39,6 +40,7 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
 
         <div className="flex items-center gap-2">
           <ModeSwitcher user={user} role={role} isPlatformAdmin={isPlatformAdmin} />
+          <NotificationBell />
           <ThemeToggle />
         </div>
       </header>
@@ -53,6 +55,7 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
 
         <div className="flex items-center gap-3">
           <ModeSwitcher user={user} role={role} isPlatformAdmin={isPlatformAdmin} />
+          <NotificationBell />
           <ThemeToggle />
         </div>
       </header>

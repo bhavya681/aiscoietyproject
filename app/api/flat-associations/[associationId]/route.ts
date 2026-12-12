@@ -52,6 +52,6 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     return association;
   });
   const user = await User.findById(association.userId).select("_id").lean();
-  if (user) await notifyUserBestEffort({ userId: String(user._id), societyId: gate.context.societyId, type: `flat_association.${action}d`, title: `Flat association ${action}d`, message: action === "approve" ? "Your flat association request was approved." : `Your flat association request was rejected${association.remarks ? `: ${association.remarks}` : "."}`, metadata: { associationId }, idempotencyKey: `flat-review:${associationId}:${action}` }).catch(() => undefined);
+  if (user) await notifyUserBestEffort({ userId: String(user._id), societyId: gate.context.societyId, type: `flat_association.${action}d`, title: `Flat association ${action}d`, message: action === "approve" ? "Your flat association request was approved." : `Your flat association request was rejected${association.remarks ? `: ${association.remarks}` : "."}`, metadata: { associationId, link: "/my-flats" }, idempotencyKey: `flat-review:${associationId}:${action}` }).catch(() => undefined);
   return apiSuccess({ association: result }, `Association request ${action}d.`, 200);
 }

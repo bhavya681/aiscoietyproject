@@ -12,6 +12,7 @@ import Society from "@/app/models/Society";
 import Bill from "@/app/models/Bill";
 import Maintenance from "@/app/models/Maintenance";
 import { writeAuditLog } from "@/app/lib/audit";
+import { notifyUserBestEffort } from "@/app/lib/notifications";
 
 function billNumber(slug: string, period: string) {
   return `BILL-${slug.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "SOCIETY"}-${period.replace("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
@@ -49,10 +50,22 @@ export async function POST(request: NextRequest) {
       if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) { skipped.push(`${flat.number} (no rate)`); continue; }
       const [bill] = await Bill.create([{ societyId: gate.context.societyId, userId: association.userId, associationId: association._id, flatId: flat._id, flat: flat.number, billNumber: billNumber(society.slug, period), billingPeriod: period, financialYear: financialYearForPeriod(period), dueDate, principalPaise: amountPaise, paidPrincipalPaise: 0, outstandingPrincipalPaise: amountPaise, interestPaise: 0, paidInterestPaise: 0, waivedInterestPaise: 0, penaltyPaise: 0, paidPenaltyPaise: 0, waivedPenaltyPaise: 0, totalPayablePaise: amountPaise, outstandingPaise: amountPaise, status: "issued", paymentStatus: "unpaid", createdBy: gate.context.auth.userId, source: "bulk", reason, metadata: { rateConfigurationId: config?._id ?? null, rateSnapshotPaise: amountPaise } }], { session: session ?? undefined });
       await Maintenance.create([{ userId: association.userId, societyId: gate.context.societyId, billId: bill._id, flatId: flat._id, associationId: association._id, billingPeriod: period, rateConfigurationId: config?._id ?? null, rateSnapshotPaise: amountPaise, monthlyAmount: paiseToRupees(amountPaise), pendingAmount: paiseToRupees(amountPaise), dueDate, status: "pending" }], { session: session ?? undefined });
-      created.push({ billId: String(bill._id), flatId, flat: flat.number, amountPaise });
+      created.push({ billId: String(bill._id), flatId, flat: flat.number, amountPaise, userId: String(association.userId) });
     }
     await writeAuditLog({ societyId: gate.context.societyId, actorId: gate.context.auth.userId, action: "flat_bills.generated", entityType: "BillBatch", entityId: period, after: { count: created.length, skipped, billingPeriod: period } }, session);
     return { created, skipped };
   });
+  // Notify every resident whose bill was sent; clicking it opens their invoice.
+  for (const bill of result.created as Array<{ billId: string; flatId: string; flat: string; amountPaise: number; userId: string }>) {
+    await notifyUserBestEffort({
+      userId: bill.userId,
+      societyId: gate.context.societyId,
+      type: "bill.generated",
+      title: "Maintenance bill issued",
+      message: `Your maintenance bill for Flat ${bill.flat} (${period}) of ₹${(bill.amountPaise / 100).toLocaleString("en-IN")} is due on ${dueDate.toISOString().slice(0, 10)}.`,
+      metadata: { billId: bill.billId, flatId: bill.flatId, billingPeriod: period, link: `/maintenance/invoice/${bill.billId}` },
+      idempotencyKey: `bill-generated:${bill.billId}:${bill.userId}`,
+    }).catch(() => undefined);
+  }
   return apiSuccess(result, "Flat-level maintenance bills generated.", 201);
 }

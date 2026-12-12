@@ -12,6 +12,8 @@ import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/F
 import Building from "@/app/models/Building";
 import Wing from "@/app/models/Wing";
 import { serializeHierarchy } from "@/app/lib/hierarchy";
+import { notifySocietyAdminsBestEffort } from "@/app/lib/notifications";
+import { flatAssociationRequestLink } from "@/app/lib/notificationLinks";
 import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
 
 export async function GET(request: NextRequest) {
@@ -238,6 +240,30 @@ export async function POST(request: NextRequest) {
       relationship,
       status: "pending",
       isPrimary: false,
+    });
+
+    // Alert every society owner/admin; clicking the notification opens the
+    // approval queue with this request highlighted.
+    const [requester, flatBuilding, flatWing] = await Promise.all([
+      User.findById(user.userId).select("name").lean(),
+      Building.findById(flat.buildingId).select("name").lean(),
+      Wing.findById(flat.wingId).select("name").lean(),
+    ]);
+    const address = [flatBuilding?.name, flatWing?.name, flat.number ? `Flat ${flat.number}` : null]
+      .filter(Boolean)
+      .join(" · ");
+    await notifySocietyAdminsBestEffort({
+      societyId: String(society._id),
+      excludeUserId: user.userId,
+      type: "flat_association.requested",
+      title: "New flat assignment request",
+      message: `${requester?.name ?? "A resident"} requested ${address || "a flat"} (${relationship.replace("_", " ")}). Tap to approve or reject.`,
+      metadata: {
+        associationId: String(association._id),
+        flatId: String(flat._id),
+        link: flatAssociationRequestLink(String(association._id)),
+      },
+      idempotencyKeyFor: (adminUserId) => `flat-request:${association._id}:${adminUserId}`,
     });
 
     return apiSuccess(

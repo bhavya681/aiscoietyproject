@@ -1,5 +1,6 @@
 import { writeAuditLog } from "@/app/lib/audit";
 import { connectDB } from "@/app/lib/mongodb";
+import Membership from "@/app/models/Membership";
 import Notification from "@/app/models/Notification";
 
 export type NotificationChannel = "email" | "whatsapp" | "in_app";
@@ -88,6 +89,7 @@ async function sendInApp(userId: string, societyId: string, payload: Notificatio
       title: payload.title,
       message: payload.message,
       metadata: payload.metadata,
+      idempotencyKey: payload.idempotencyKey,
       read: false,
     });
     
@@ -185,4 +187,42 @@ export async function markNotificationRead(notificationId: string, userId: strin
   );
   
   return result.modifiedCount === 1;
+}
+
+/**
+ * Notifies every active society owner/admin (optionally excluding one user,
+ * e.g. the requester). Best-effort: failures never fail the caller's request.
+ */
+export async function notifySocietyAdminsBestEffort(input: {
+  societyId: string;
+  excludeUserId?: string;
+  type: string;
+  title: string;
+  message: string;
+  metadata?: Record<string, unknown>;
+  idempotencyKeyFor?: (adminUserId: string) => string;
+}): Promise<void> {
+  try {
+    await connectDB();
+    const adminIds = await Membership.find({
+      societyId: input.societyId,
+      role: { $in: ["owner", "admin"] },
+      status: "active",
+    }).distinct("userId");
+    for (const rawAdminId of adminIds) {
+      const adminUserId = String(rawAdminId);
+      if (adminUserId === input.excludeUserId) continue;
+      await notifyUserBestEffort({
+        userId: adminUserId,
+        societyId: input.societyId,
+        type: input.type,
+        title: input.title,
+        message: input.message,
+        metadata: input.metadata,
+        idempotencyKey: input.idempotencyKeyFor?.(adminUserId),
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Notifications are best-effort and must never break the main workflow.
+  }
 }
