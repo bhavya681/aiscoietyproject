@@ -5,6 +5,7 @@ import AppShell from "@/app/components/layout/AppShell";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { PageSkeleton } from "@/app/components/ui/LoadingSkeleton";
+import StructureSetupPanel from "@/app/components/society/StructureSetupPanel";
 import { apiFetch } from "@/app/lib/api";
 
 type Flat = { _id: string; number: string; bhkType: string; status: string };
@@ -394,7 +395,9 @@ export default function SocietyManagementPage() {
         </div>
 
         {tab === "structure" && (
-          <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+          <div className="space-y-5">
+            <StructureSetupPanel onCompleted={load} />
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
             <section className="rounded-2xl border border-border/80 bg-card p-5">
               {/* Stepper: Building → Wing → Flats */}
               <ol className="flex flex-wrap items-center gap-2" aria-label="Society structure steps">
@@ -611,6 +614,7 @@ export default function SocietyManagementPage() {
                 ))}
               </div>
             </section>
+            </div>
           </div>
         )}
 

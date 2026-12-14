@@ -22,13 +22,15 @@ export type NotificationResult = {
   channels: Record<NotificationChannel, { sent: boolean; error?: string }>;
 };
 
-async function sendEmail(userId: string, title: string, message: string): Promise<{ sent: boolean; error?: string }> {
+async function sendEmail(_userId: string, _title: string, _message: string): Promise<{ sent: boolean; error?: string }> {
+  void _userId;
+  void _title;
+  void _message;
   try {
     const emailProvider = process.env.EMAIL_PROVIDER || "console";
     
     if (emailProvider === "console") {
-      console.log(`[EMAIL] To: ${userId}, Subject: ${title}, Body: ${message}`);
-      return { sent: true };
+      return { sent: false, error: "Email delivery is not configured." };
     }
     
     if (emailProvider === "sendgrid") {
@@ -37,8 +39,7 @@ async function sendEmail(userId: string, title: string, message: string): Promis
       if (!apiKey || !fromEmail) {
         return { sent: false, error: "SendGrid configuration missing" };
       }
-      // Implementation would go here
-      return { sent: true };
+      return { sent: false, error: "SendGrid delivery adapter is not implemented." };
     }
     
     return { sent: false, error: `Unknown email provider: ${emailProvider}` };
@@ -52,13 +53,15 @@ export async function sendAccountEmail(email: string, title: string, message: st
   return sendEmail(email, title, message);
 }
 
-async function sendWhatsApp(userId: string, title: string, message: string): Promise<{ sent: boolean; error?: string }> {
+async function sendWhatsApp(_userId: string, _title: string, _message: string): Promise<{ sent: boolean; error?: string }> {
+  void _userId;
+  void _title;
+  void _message;
   try {
     const provider = process.env.WHATSAPP_PROVIDER || "console";
     
     if (provider === "console") {
-      console.log(`[WHATSAPP] To: ${userId}, Title: ${title}, Body: ${message}`);
-      return { sent: true };
+      return { sent: false, error: "WhatsApp delivery is not configured." };
     }
     
     if (provider === "twilio") {
@@ -68,8 +71,7 @@ async function sendWhatsApp(userId: string, title: string, message: string): Pro
       if (!accountSid || !authToken || !fromNumber) {
         return { sent: false, error: "Twilio configuration missing" };
       }
-      // Implementation would go here
-      return { sent: true };
+      return { sent: false, error: "Twilio WhatsApp delivery adapter is not implemented." };
     }
     
     return { sent: false, error: `Unknown WhatsApp provider: ${provider}` };

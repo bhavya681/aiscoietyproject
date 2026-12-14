@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { writeAuditLog } from "@/app/lib/audit";
-import { getSocietyContext, requireSocietyPermission } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import { validId } from "@/app/lib/security";
 import Bill from "@/app/models/Bill";
 import ChequeRecord, { CHEQUE_STATUSES } from "@/app/models/ChequeRecord";
@@ -11,8 +11,8 @@ import User from "@/app/models/User";
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await getSocietyContext(request);
-    if (!gate.ok) return apiError(gate.message, gate.status);
+    const gate = await requireSocietyPermission(request, "view_financials");
+    if (!gate.ok) return gate.response;
     const status = request.nextUrl.searchParams.get("status");
     const filter: Record<string, unknown> = { societyId: gate.context.societyId };
     if (status && (CHEQUE_STATUSES as readonly string[]).includes(status)) filter.status = status;
