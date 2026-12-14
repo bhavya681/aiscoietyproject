@@ -24,7 +24,17 @@ export type AuthUser = {
    * the JWT because a resident can switch societies without re-authenticating.
    */
   societyId?: string;
-  societyRole?: "owner" | "admin" | "resident";
+  societyRole?:
+    | "owner"
+    | "admin"
+    | "chairman"
+    | "secretary"
+    | "treasurer"
+    | "accountant"
+    | "internal_auditor"
+    | "external_auditor"
+    | "watchman"
+    | "resident";
   sessionVersion?: number;
 };
 

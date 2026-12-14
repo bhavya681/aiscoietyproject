@@ -32,7 +32,7 @@ const PendingActionSchema = new mongoose.Schema(
     },
     societyRole: {
       type: String,
-      enum: ["owner", "admin", "resident"],
+      enum: ["owner", "admin", "chairman", "secretary", "treasurer", "accountant", "internal_auditor", "external_auditor", "watchman", "resident"],
       default: "resident",
     },
     maintenanceId: {

@@ -11,6 +11,7 @@ import User from "@/app/models/User";
 import Flat from "@/app/models/Flat";
 import FlatMemberAssociation, { ASSOCIATION_RELATIONSHIPS } from "@/app/models/FlatMemberAssociation";
 import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
+import RoleApplication from "@/app/models/RoleApplication";
 
 const BCRYPT_SALT_ROUNDS = 10;
 const MIN_PASSWORD_LENGTH = 8;
@@ -209,11 +210,22 @@ export async function POST(request: NextRequest) {
         return apiError("No society matches that invite code.", 404);
       }
 
-      await Membership.create({
+      const membership = await Membership.create({
         userId: user._id,
         societyId: society._id,
         role: "resident",
         status: "invited",
+      });
+
+      await RoleApplication.create({
+        applicantId: user._id,
+        societyId: society._id,
+        membershipId: membership._id,
+        requestedRole: "resident",
+        applicationType: "resident",
+        flatId: joinFlatId,
+        relationship: joinRelationship ?? "",
+        history: [{ status: "pending", actorId: user._id }],
       });
 
       if (joinFlatId && joinRelationship) {

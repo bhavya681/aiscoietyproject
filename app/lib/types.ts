@@ -9,7 +9,17 @@ export type Role = "admin" | "resident";
 
 export type MaintenanceStatus = "pending" | "paid" | "overdue";
 
-export type MembershipRole = "owner" | "admin" | "resident";
+export type MembershipRole =
+  | "owner"
+  | "admin"
+  | "chairman"
+  | "secretary"
+  | "treasurer"
+  | "accountant"
+  | "internal_auditor"
+  | "external_auditor"
+  | "watchman"
+  | "resident";
 
 export type SocietySummary = {
   _id: string;
@@ -44,6 +54,24 @@ export type Profile = {
   societies?: SocietySummary[];
   createdAt?: string;
 };
+
+export function canUseSocietySecurity(role?: MembershipRole | null): boolean {
+  return [
+    "owner",
+    "admin",
+    "chairman",
+    "secretary",
+    "treasurer",
+    "accountant",
+    "internal_auditor",
+    "external_auditor",
+    "watchman",
+  ].includes(role ?? "");
+}
+
+export function canManageSocietySecurity(role?: MembershipRole | null): boolean {
+  return ["owner", "admin", "chairman", "secretary"].includes(role ?? "");
+}
 
 export type MaintenanceRecord = {
   _id: string;

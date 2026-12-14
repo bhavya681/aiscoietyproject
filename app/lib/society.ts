@@ -16,6 +16,48 @@ import Society from "@/app/models/Society";
 import User from "@/app/models/User";
 import type { SocietySummary } from "@/app/lib/types";
 
+export const SOCIETY_PERMISSIONS = [
+  "manage_members",
+  "manage_role_applications",
+  "manage_security",
+  "view_security",
+  "manage_billing",
+  "prepare_financials",
+  "approve_financials",
+  "view_financials",
+  "audit_financials",
+  "raise_audit_queries",
+] as const;
+
+export type SocietyPermission = (typeof SOCIETY_PERMISSIONS)[number];
+
+const ROLE_PERMISSIONS: Record<MembershipRole, readonly SocietyPermission[]> = {
+  owner: SOCIETY_PERMISSIONS,
+  admin: SOCIETY_PERMISSIONS,
+  chairman: [
+    "manage_members",
+    "manage_role_applications",
+    "manage_security",
+    "view_security",
+    "approve_financials",
+    "view_financials",
+  ],
+  secretary: ["manage_members", "manage_role_applications", "manage_security", "view_security", "prepare_financials", "view_financials"],
+  treasurer: ["view_security", "prepare_financials", "approve_financials", "view_financials"],
+  accountant: ["view_security", "prepare_financials", "view_financials"],
+  internal_auditor: ["view_security", "view_financials", "audit_financials", "raise_audit_queries"],
+  external_auditor: ["view_financials", "audit_financials", "raise_audit_queries"],
+  watchman: ["manage_security", "view_security"],
+  resident: [],
+};
+
+export function hasSocietyPermission(
+  role: MembershipRole,
+  permission: SocietyPermission
+): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission);
+}
+
 /**
  * Society helpers shared by every route that works inside a society.
  *
@@ -73,6 +115,17 @@ export async function uniqueInviteCode(): Promise<string> {
 
 export function canManageSociety(role: MembershipRole): boolean {
   return role === "owner" || role === "admin";
+}
+
+export function canManageSecurity(role: MembershipRole): boolean {
+  return hasSocietyPermission(role, "manage_security");
+}
+
+export function canApproveSocietyRole(approver: MembershipRole, requested: MembershipRole): boolean {
+  if (approver === "owner" || approver === "admin") return true;
+  if (approver === "chairman") return requested !== "chairman";
+  if (approver === "secretary") return ["resident", "accountant", "watchman"].includes(requested);
+  return false;
 }
 
 export type SocietyContext = {
@@ -315,6 +368,26 @@ export async function requireSocietyRole(
       ok: false,
       response: apiError("You do not have access to this resource.", 403),
     };
+  }
+
+  return result;
+}
+
+export async function requireSocietyPermission(
+  request: NextRequest,
+  permission: SocietyPermission
+): Promise<
+  | { ok: true; context: SocietyContext }
+  | { ok: false; response: ReturnType<typeof apiError> }
+> {
+  const result = await getSocietyContext(request);
+
+  if (!result.ok) {
+    return { ok: false, response: apiError(result.message, result.status) };
+  }
+
+  if (!hasSocietyPermission(result.context.membershipRole, permission)) {
+    return { ok: false, response: apiError("You do not have access to this resource.", 403) };
   }
 
   return result;

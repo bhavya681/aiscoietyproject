@@ -101,6 +101,9 @@ export const config = {
     "/societies",
     "/societies/:path*",
     "/admin/:path*",
+    "/security-watchmen/:path*",
+    "/watchman/:path*",
+    "/security-visitors/:path*",
     "/ai/:path*",
     // Public auth pages
     "/login",

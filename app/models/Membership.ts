@@ -1,6 +1,17 @@
 import mongoose from "mongoose";
 
-export const MEMBERSHIP_ROLES = ["owner", "admin", "resident"] as const;
+export const MEMBERSHIP_ROLES = [
+  "owner",
+  "admin",
+  "chairman",
+  "secretary",
+  "treasurer",
+  "accountant",
+  "internal_auditor",
+  "external_auditor",
+  "watchman",
+  "resident",
+] as const;
 
 export type MembershipRole = (typeof MEMBERSHIP_ROLES)[number];
 

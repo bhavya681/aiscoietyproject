@@ -15,13 +15,17 @@ import {
   Shield,
   TrendingUp,
   User,
+  UserPlus,
   Home,
   Wrench,
+  ShieldCheck,
+  DoorOpen,
   X,
 } from "lucide-react";
 
 import { apiFetch } from "@/app/lib/api";
 import type { Profile, Role, SocietySummary } from "@/app/lib/types";
+import { canManageSocietySecurity } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { cn } from "@/app/lib/utils";
 import { clearProfileCache } from "@/app/lib/profileCache";
@@ -30,6 +34,7 @@ const WORKSPACE_NAVIGATION = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { name: "Maintenance", href: "/maintenance", icon: Wrench },
   { name: "Payment history", href: "/maintenance/history", icon: History },
+  { name: "Gate & visitors", href: "/security-visitors", icon: DoorOpen },
 ] as const;
 
 const SUPPORT_NAVIGATION = [
@@ -41,7 +46,17 @@ const SUPPORT_NAVIGATION = [
 const ADMIN_NAVIGATION = [
   { name: "Society Admin", href: "/admin", icon: Shield },
   { name: "Society structure", href: "/society-management", icon: Building2 },
+  { name: "Role applications", href: "/role-applications", icon: UserPlus },
   { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
+  { name: "Security & Watchmen", href: "/security-watchmen", icon: ShieldCheck },
+] as const;
+
+const WATCHMAN_NAVIGATION = [
+  { name: "Watchman dashboard", href: "/watchman", icon: ShieldCheck },
+] as const;
+
+const SECURITY_NAVIGATION = [
+  { name: "Security & Watchmen", href: "/security-watchmen", icon: ShieldCheck },
 ] as const;
 
 const MAIN_ADMIN_NAVIGATION = [
@@ -73,6 +88,7 @@ type SidebarProps = {
 
 export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: SidebarProps) {
   const pathname = usePathname();
+  const societyRole = user?.activeSociety?.role;
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("societyai:sidebar-collapsed") === "true";
@@ -145,6 +161,28 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
             <NavGroup
               label="Society Admin"
               items={ADMIN_NAVIGATION}
+              pathname={pathname}
+              collapsed={collapsed}
+            />
+          </div>
+        )}
+
+        {role !== "admin" && canManageSocietySecurity(societyRole) && (
+          <div className="mt-5">
+            <NavGroup
+              label="Security"
+              items={SECURITY_NAVIGATION}
+              pathname={pathname}
+              collapsed={collapsed}
+            />
+          </div>
+        )}
+
+        {societyRole === "watchman" && (
+          <div className="mt-5">
+            <NavGroup
+              label="Watchman"
+              items={WATCHMAN_NAVIGATION}
               pathname={pathname}
               collapsed={collapsed}
             />
@@ -438,12 +476,19 @@ export function MobileSidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  const societyRole = user?.activeSociety?.role;
   const groups = [
     { label: "Workspace", items: WORKSPACE_NAVIGATION },
     { label: "Your account", items: SUPPORT_NAVIGATION },
     { label: "Society", items: SOCIETY_NAVIGATION },
     ...(role === "admin"
       ? [{ label: "Society Admin", items: ADMIN_NAVIGATION }]
+      : []),
+    ...(role !== "admin" && canManageSocietySecurity(societyRole)
+      ? [{ label: "Security", items: SECURITY_NAVIGATION }]
+      : []),
+    ...(societyRole === "watchman"
+      ? [{ label: "Watchman", items: WATCHMAN_NAVIGATION }]
       : []),
     ...(isPlatformAdmin
       ? [{ label: "Website Admin", items: MAIN_ADMIN_NAVIGATION }]

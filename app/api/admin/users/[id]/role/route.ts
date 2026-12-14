@@ -51,6 +51,10 @@ export async function PUT(
       return apiError("Ownership cannot be transferred here.", 400);
     }
 
+    if (!["resident", "admin"].includes(role)) {
+      return apiError("Committee and Watchman roles must be requested and approved through Role applications.", 403);
+    }
+
     const membership = await Membership.findOne({
       userId: id,
       societyId: context.societyId,

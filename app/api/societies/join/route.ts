@@ -15,6 +15,7 @@ import { serializeHierarchy } from "@/app/lib/hierarchy";
 import { notifySocietyAdminsBestEffort } from "@/app/lib/notifications";
 import { flatAssociationRequestLink } from "@/app/lib/notificationLinks";
 import { checkRateLimit, getClientIp } from "@/app/lib/rateLimit";
+import RoleApplication from "@/app/models/RoleApplication";
 
 export async function GET(request: NextRequest) {
   try {
@@ -241,6 +242,26 @@ export async function POST(request: NextRequest) {
       status: "pending",
       isPrimary: false,
     });
+
+    // Keep resident joining visible in the same application queue as role
+    // applications while retaining the existing flat-association workflow.
+    const residentApplication = await RoleApplication.findOne({ applicantId: user.userId, societyId: society._id, requestedRole: "resident", status: { $in: ["pending", "under_review"] } });
+    if (residentApplication) {
+      residentApplication.flatId = flat._id;
+      residentApplication.relationship = relationship;
+      await residentApplication.save();
+    } else {
+      await RoleApplication.create({
+        applicantId: user.userId,
+        societyId: society._id,
+        membershipId: existing?._id ?? (await Membership.findOne({ userId: user.userId, societyId: society._id }).select("_id").lean())?._id,
+        requestedRole: "resident",
+        applicationType: "resident",
+        flatId: flat._id,
+        relationship,
+        history: [{ status: "pending", actorId: user.userId }],
+      });
+    }
 
     // Alert every society owner/admin; clicking the notification opens the
     // approval queue with this request highlighted.

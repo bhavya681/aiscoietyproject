@@ -15,7 +15,17 @@ import {
   zeroInterestCalculation,
 } from "./interestMath.ts";
 
-export type InterestRole = "owner" | "admin" | "resident";
+export type InterestRole =
+  | "owner"
+  | "admin"
+  | "chairman"
+  | "secretary"
+  | "treasurer"
+  | "accountant"
+  | "internal_auditor"
+  | "external_auditor"
+  | "watchman"
+  | "resident";
 
 export type BillSnapshot = {
   id: string;

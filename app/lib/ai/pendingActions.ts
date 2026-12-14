@@ -13,7 +13,7 @@ export type PendingAction = {
   type: PendingActionType;
   userId: string;
   societyId?: string;
-  societyRole?: "owner" | "admin" | "resident";
+  societyRole?: "owner" | "admin" | "chairman" | "secretary" | "treasurer" | "accountant" | "internal_auditor" | "external_auditor" | "watchman" | "resident";
   maintenanceId: string;
   amount: number;
   amountPaise: number;
@@ -27,7 +27,7 @@ type PendingActionRow = {
   type: PendingActionType;
   userId: unknown;
   societyId?: unknown;
-  societyRole?: "owner" | "admin" | "resident";
+  societyRole?: "owner" | "admin" | "chairman" | "secretary" | "treasurer" | "accountant" | "internal_auditor" | "external_auditor" | "watchman" | "resident";
   maintenanceId: unknown;
   amount: number;
   amountPaise: number;
@@ -55,7 +55,7 @@ function serialize(row: PendingActionRow): PendingAction {
 export async function createPendingPayment(input: {
   userId: string;
   societyId?: string;
-  societyRole?: "owner" | "admin" | "resident";
+  societyRole?: "owner" | "admin" | "chairman" | "secretary" | "treasurer" | "accountant" | "internal_auditor" | "external_auditor" | "watchman" | "resident";
   maintenanceId: string;
   amount: number;
   amountPaise: number;
@@ -90,7 +90,7 @@ export async function createPendingPayment(input: {
 export async function createPendingDelete(input: {
   userId: string;
   societyId?: string;
-  societyRole?: "owner" | "admin" | "resident";
+  societyRole?: "owner" | "admin" | "chairman" | "secretary" | "treasurer" | "accountant" | "internal_auditor" | "external_auditor" | "watchman" | "resident";
   maintenanceId: string;
 }): Promise<PendingAction> {
   // Destructive actions are restricted to society admins and owners.

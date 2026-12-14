@@ -143,6 +143,10 @@ export async function POST(request: NextRequest) {
         ? (role as MembershipRole)
         : "resident";
 
+    if (!["resident", "admin"].includes(requestedRole)) {
+      return apiError("Committee and Watchman roles must be requested and approved through Role applications.", 403);
+    }
+
     if (requestedRole === "admin") {
       if (context.membershipRole === "admin") {
         await Membership.findByIdAndUpdate(context.membership._id, {
