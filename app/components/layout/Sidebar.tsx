@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import {
   Bot,
@@ -21,6 +21,9 @@ import {
   ShieldCheck,
   DoorOpen,
   X,
+  ClipboardList,
+  Percent,
+  ArrowRightLeft,
 } from "lucide-react";
 
 import { apiFetch } from "@/app/lib/api";
@@ -46,7 +49,10 @@ const SUPPORT_NAVIGATION = [
 
 const ADMIN_NAVIGATION = [
   { name: "Society Admin", href: "/admin", icon: Shield },
-  { name: "Society structure", href: "/society-management", icon: Building2 },
+  { name: "Buildings, wings & flats", href: "/society-management?tab=structure", icon: Building2 },
+  { name: "Assignment requests", href: "/society-management?tab=requests", icon: ClipboardList },
+  { name: "Maintenance rates & bills", href: "/society-management?tab=rates", icon: Percent },
+  { name: "Transfer admin", href: "/society-management?tab=transfer", icon: ArrowRightLeft },
   { name: "Role applications", href: "/role-applications", icon: UserPlus },
   { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
   { name: "Security & Watchmen", href: "/security-watchmen", icon: ShieldCheck },
@@ -69,15 +75,20 @@ const SOCIETY_NAVIGATION = [
   { name: "Society chat", href: "/societies/chat", icon: MessageCircle },
 ] as const;
 
-function isActive(pathname: string, href: string) {
-  if (href === "/maintenance") {
+function isActive(pathname: string, href: string, search: string) {
+  const [baseHref, query] = href.split("?");
+  if (query) {
+    return pathname === baseHref && new URLSearchParams(search).toString().includes(query);
+  }
+
+  if (baseHref === "/maintenance") {
     return (
       pathname === "/maintenance" ||
       pathname.startsWith("/maintenance/invoice")
     );
   }
 
-  return pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === baseHref || pathname.startsWith(`${baseHref}/`);
 }
 
 type SidebarProps = {
@@ -89,6 +100,7 @@ type SidebarProps = {
 
 export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: SidebarProps) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -141,6 +153,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           label="Workspace"
           items={WORKSPACE_NAVIGATION}
           pathname={pathname}
+          search={searchParams.toString()}
           collapsed={collapsed}
         />
 
@@ -149,6 +162,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
             label="Your account"
             items={SUPPORT_NAVIGATION}
             pathname={pathname}
+            search={searchParams.toString()}
             collapsed={collapsed}
           />
         </div>
@@ -158,6 +172,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
             label="Society"
             items={SOCIETY_NAVIGATION}
             pathname={pathname}
+            search={searchParams.toString()}
             collapsed={collapsed}
           />
         </div>
@@ -166,8 +181,9 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           <div className="mt-5">
             <NavGroup
               label="Society Admin"
-              items={[{ name: "Society Admin", href: "/admin", icon: Shield }]}
+              items={ADMIN_NAVIGATION}
               pathname={pathname}
+              search={searchParams.toString()}
               collapsed={collapsed}
             />
           </div>
@@ -179,6 +195,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
               label="Security"
               items={SECURITY_NAVIGATION}
               pathname={pathname}
+              search={searchParams.toString()}
               collapsed={collapsed}
             />
           </div>
@@ -190,6 +207,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
               label="Watchman"
               items={WATCHMAN_NAVIGATION}
               pathname={pathname}
+              search={searchParams.toString()}
               collapsed={collapsed}
             />
           </div>
@@ -201,6 +219,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
               label="Website Admin"
               items={MAIN_ADMIN_NAVIGATION}
               pathname={pathname}
+              search={searchParams.toString()}
               collapsed={collapsed}
             />
           </div>
@@ -309,6 +328,7 @@ function NavGroup({
   label,
   items,
   pathname,
+  search,
   collapsed,
 }: {
   label: string;
@@ -318,6 +338,7 @@ function NavGroup({
     icon: typeof LayoutDashboard;
   }>;
   pathname: string;
+  search: string;
   collapsed: boolean;
 }) {
   return (
@@ -331,7 +352,7 @@ function NavGroup({
       <div className="space-y-0.5">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = isActive(pathname, item.href);
+          const active = isActive(pathname, item.href, search);
 
           return (
             <Link
@@ -490,6 +511,7 @@ export function MobileSidebar({
   onClose: () => void;
 }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const groups = [
     { label: "Workspace", items: WORKSPACE_NAVIGATION },
@@ -551,7 +573,7 @@ export function MobileSidebar({
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
-                  const active = isActive(pathname, item.href);
+                  const active = isActive(pathname, item.href, searchParams.toString());
 
                   return (
                     <Link
