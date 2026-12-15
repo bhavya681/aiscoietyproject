@@ -151,7 +151,7 @@ export default function SocietyManagementPage() {
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search);
       const tabParam = params.get("tab");
-      if (tabParam && ["structure", "requests", "rates", "transfer"].includes(tabParam)) setTab(tabParam);
+      if (tabParam && ["structure", "requests", "rates"].includes(tabParam)) setTab(tabParam);
       const associationId = params.get("associationId");
       if (associationId) {
         setHighlightedRequestId(associationId);
@@ -361,7 +361,7 @@ export default function SocietyManagementPage() {
   if (loading)
     return (
       <AppShell>
-        <PageHeader eyebrow="Society administration" title="Society structure" description="Loading your society workspace…" />
+        <PageHeader eyebrow="Society workspace" title="Society structure" description="Loading your society workspace…" />
         <PageSkeleton rows={6} />
       </AppShell>
     );
@@ -370,9 +370,9 @@ export default function SocietyManagementPage() {
     <AppShell>
       <div className="w-full space-y-5">
         <PageHeader
-          eyebrow="Society administration"
+          eyebrow="Society workspace"
           title="Society structure"
-          description="Manage buildings, wings, flats, assignments, maintenance rates, and admin ownership."
+          description="Manage buildings, wings, flats, assignments, and maintenance rates for your role."
         />
         {error && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>}
         {notice && <p className="rounded-xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700">{notice}</p>}
@@ -382,7 +382,6 @@ export default function SocietyManagementPage() {
             ["structure", "Buildings & flats"],
             ["requests", `Assignment requests${requests.filter((r) => r.status === "pending").length > 0 ? ` (${requests.filter((r) => r.status === "pending").length})` : ""}`],
             ["rates", "Maintenance rates"],
-            ["transfer", "Transfer admin"],
           ].map(([key, label]) => (
             <button
               key={key}

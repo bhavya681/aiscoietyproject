@@ -5,7 +5,7 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { normalizeLegacyAmountResult } from "@/app/lib/legacyMoney";
 import { sumPaise } from "@/app/lib/money";
 import { checkRateLimit } from "@/app/lib/rateLimit";
-import { requireSocietyRole } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import AuditLog from "@/app/models/AuditLog";
 import Bill from "@/app/models/Bill";
 import Maintenance from "@/app/models/Maintenance";
@@ -14,7 +14,7 @@ import { activePaymentFilter } from "@/app/lib/paymentStatus";
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireSocietyRole(request, ["owner", "admin"]);
+    const gate = await requireSocietyPermission(request, "view_financials");
 
     if (!gate.ok) {
       return gate.response;

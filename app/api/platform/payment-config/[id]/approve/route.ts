@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { writeAuditLog } from "@/app/lib/audit";
+import { notifyUserBestEffort } from "@/app/lib/notifications";
 import { requirePlatformAdmin } from "@/app/lib/platformAuth";
 import PaymentConfiguration from "@/app/models/PaymentConfiguration";
 
@@ -25,6 +26,15 @@ export async function POST(request: NextRequest, { params }: Context) {
     config.reviewReason = typeof body?.reason === "string" ? body.reason.trim() : "";
     await config.save();
     await writeAuditLog({ societyId: String(config.societyId), actorId: gate.context.auth.userId, action: `payment_config.${action}d`, entityType: "PaymentConfiguration", entityId: id, before, after: config.toObject(), reason: config.reviewReason });
+    await notifyUserBestEffort({
+      userId: String(config.submittedBy),
+      societyId: String(config.societyId),
+      type: `payment_config.${action}`,
+      title: `Society payment account ${action}d`,
+      message: action === "approve" ? "The society UPI account is approved and residents can submit UPI payment requests." : `The society UPI account was ${action}d${config.reviewReason ? `: ${config.reviewReason}` : "."}`,
+      metadata: { paymentConfigId: id, link: "/admin?tab=financeControls" },
+      idempotencyKey: `payment-config:${id}:${action}`,
+    }).catch(() => undefined);
     return apiSuccess({ paymentConfig: config }, `Payment configuration ${action}d.`, 200);
   } catch (error) {
     console.error("Review payment config error:", error);

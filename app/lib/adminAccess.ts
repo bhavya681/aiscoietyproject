@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiError } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
-import { requireSocietyAdmin } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import { requirePlatformAdmin } from "@/app/lib/platformAuth";
 import Bill from "@/app/models/Bill";
 import Maintenance from "@/app/models/Maintenance";
@@ -44,7 +44,7 @@ export async function resolveAdminScope(
     }
   }
 
-  const society = await requireSocietyAdmin(request);
+  const society = await requireSocietyPermission(request, "prepare_financials");
 
   if (society.ok) {
     return {

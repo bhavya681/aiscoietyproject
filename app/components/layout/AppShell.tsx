@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import Sidebar, { MobileSidebar } from "./Sidebar";
 import type { Profile, Role } from "@/app/lib/types";
+import { canUseSocietyWorkspace } from "@/app/lib/types";
 import GlobalLoadingIndicator from "@/app/components/ui/GlobalLoadingIndicator";
 import { getCachedProfile, readCachedProfile } from "@/app/lib/profileCache";
 
@@ -52,8 +53,7 @@ export default function AppShell({
   }, []);
 
   const societyRole = user?.activeSociety?.role;
-  const canAdmin =
-    societyRole === "owner" || societyRole === "admin";
+  const canAdmin = canUseSocietyWorkspace(societyRole);
   const isPlatformAdmin = user?.platformAdmin ?? false;
   const sidebarRole: Role | undefined = user
     ? canAdmin

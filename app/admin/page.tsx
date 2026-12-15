@@ -18,13 +18,12 @@ import {
 import AppShell from "@/app/components/layout/AppShell";
 import AuditLogPanel from "@/app/components/admin/AuditLogPanel";
 import BillingPanel from "@/app/components/admin/BillingPanel";
-import FinancialDashboard from "@/app/components/admin/FinancialDashboard";
 import NotificationPanel from "@/app/components/admin/NotificationPanel";
 import PageHeader from "@/app/components/ui/PageHeader";
 import BackButton from "@/app/components/ui/BackButton";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
-import { formatDate } from "@/app/lib/types";
+import { canUseSocietyWorkspace, formatDate, type MembershipRole } from "@/app/lib/types";
 import { formatINRFromPaise } from "@/app/lib/money";
 
 function formatCurrency(value: number) {
@@ -43,7 +42,7 @@ interface AdminMember {
   email: string;
   phone: string;
   flat: string;
-  role: "owner" | "admin" | "resident";
+  role: MembershipRole;
   joinedAt: string;
 }
 interface LookupUser {
@@ -65,7 +64,7 @@ interface MaintenanceResponse {
   maintenance: PopulatedMaintenance[];
 }
 interface ProfileResponse {
-  profile: { activeSociety: { role: "owner" | "admin" | "resident" } | null };
+  profile: { activeSociety: { role: MembershipRole } | null };
 }
 interface MembersResponse {
   members: AdminMember[];
@@ -123,7 +122,6 @@ interface AgingBucket {
   count: number;
 }
 
-type MembershipRole = "admin" | "resident";
 type TabKey =
   | "overview"
   | "members"
@@ -148,9 +146,9 @@ const INPUT_CLASS =
 
 async function fetchAdminData() {
   const [membersData, maintenanceData, summaryData] = await Promise.all([
-    apiFetch<MembersResponse>("/societies/members"),
-    apiFetch<MaintenanceResponse>("/maintenance?all=true"),
-    apiFetch<AdminSummaryResponse>("/admin/summary"),
+    apiFetch<MembersResponse>("/societies/members").catch(() => ({ members: [], inviteCode: "" })),
+    apiFetch<MaintenanceResponse>("/maintenance?all=true").catch(() => ({ maintenance: [] })),
+    apiFetch<AdminSummaryResponse>("/admin/summary").catch(() => ({ summary: { members: 0, bills: { total: 0, open: 0, overdue: 0, billedPaise: 0, collectedPaise: 0, outstandingPaise: 0 }, maintenance: { total: 0, open: 0, overdue: 0, billedPaise: 0, collectedPaise: 0, outstandingPaise: 0 } } })),
   ]);
 
   return {
@@ -234,7 +232,7 @@ export default function AdminPage() {
       try {
         const data = await apiFetch<ProfileResponse>("/users/profile");
         const role = data.profile.activeSociety?.role;
-        if (!cancelled) setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
+        if (!cancelled) setAccess(canUseSocietyWorkspace(role) ? "allowed" : "denied");
       } catch {
         if (!cancelled) setAccess("denied");
       }
@@ -395,7 +393,7 @@ export default function AdminPage() {
   if (access === "loading") {
     return (
       <AppShell>
-        <PageHeader eyebrow="Society administration" title="Society Admin" description="Checking your society permissions..." />
+        <PageHeader eyebrow="Society workspace" title="Committee workspace" description="Checking your society permissions..." />
         <div className="space-y-2 p-4">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="h-12 animate-pulse rounded-lg bg-muted/70" />
@@ -408,7 +406,7 @@ export default function AdminPage() {
   if (access === "denied") {
     return (
       <AppShell>
-        <PageHeader eyebrow="Society administration" title="Society Admin" description="Only society owners and admins can manage members and billing." />
+        <PageHeader eyebrow="Society workspace" title="Committee workspace" description="This workspace is shown according to your active society role." />
         <div className="rounded-2xl border border-border/80 bg-card p-6 shadow-card">
           <p className="text-sm text-foreground">You do not have access to this panel for the active society.</p>
           <BackButton href="/dashboard" label="Back to dashboard" className="mt-4" />
@@ -421,9 +419,9 @@ export default function AdminPage() {
     <AppShell>
       <div className="w-full space-y-5 lg:space-y-6">
         <PageHeader
-          eyebrow="Society administration"
-          title="Society Admin"
-          description="Manage members, bills, collections, and audit logs for your active society."
+          eyebrow="Society workspace"
+          title="Committee workspace"
+          description="Manage the society features allowed for your active committee role."
           action={
             <>
               <Link href="/societies" className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-4 text-xs font-medium text-foreground hover:bg-muted">
@@ -515,7 +513,7 @@ export default function AdminPage() {
         {activeTab === "members" && (
           <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">
             <div className="flex flex-col gap-2 border-b border-border/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div><h2 className="text-sm font-medium text-foreground">Members</h2><p className="mt-0.5 text-xs text-muted-foreground">Manage roles and access. Only one admin can be active at a time (owner can promote/demote).</p></div>
+              <div><h2 className="text-sm font-medium text-foreground">Members</h2><p className="mt-0.5 text-xs text-muted-foreground">Manage society membership. Committee role applications are reviewed through the role approval flow.</p></div>
               <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">{members.length} members</span>
             </div>
             {loading ? (

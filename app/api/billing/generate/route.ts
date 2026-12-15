@@ -9,12 +9,12 @@ import {
 import { rupeesToPaise } from "@/app/lib/money";
 import { checkRateLimit } from "@/app/lib/rateLimit";
 import { getRequestId } from "@/app/lib/requestContext";
-import { requireSocietyRole } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import { generateBillsSchema } from "@/app/lib/validation";
 
 export async function POST(request: NextRequest) {
   try {
-    const gate = await requireSocietyRole(request, ["owner", "admin"]);
+    const gate = await requireSocietyPermission(request, "prepare_financials");
 
     if (!gate.ok) {
       return gate.response;

@@ -42,7 +42,7 @@ export default function RoleApplicationsPage() {
 
   return <AppShell><div className="w-full space-y-5">
     <PageHeader eyebrow="Society administration" title="Role applications" description="Review resident and committee role requests for the active society." action={<button type="button" onClick={() => void load()} className="inline-flex h-10 items-center gap-2 rounded-[10px] border border-border bg-card px-3.5 text-xs font-medium hover:bg-muted"><RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />Refresh</button>} />
-    <BackButton href="/admin" label="Back to society admin" />
+    <BackButton href="/admin" label="Back to society workspace" />
     {error && <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">{error}</div>}
     {notice && <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-sm text-emerald-700">{notice}</div>}
     <div className="inline-flex gap-1 rounded-xl border border-border bg-card p-1">{["pending", "approved", "rejected", "revoked"].map((item) => <button key={item} type="button" onClick={() => setStatus(item)} className={`rounded-lg px-3 py-2 text-xs font-medium capitalize ${status === item ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{item}</button>)}</div>

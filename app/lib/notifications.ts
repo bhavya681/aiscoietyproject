@@ -192,7 +192,7 @@ export async function markNotificationRead(notificationId: string, userId: strin
 }
 
 /**
- * Notifies every active society owner/admin (optionally excluding one user,
+ * Notifies every active committee reviewer (optionally excluding one user,
  * e.g. the requester). Best-effort: failures never fail the caller's request.
  */
 export async function notifySocietyAdminsBestEffort(input: {
@@ -208,7 +208,7 @@ export async function notifySocietyAdminsBestEffort(input: {
     await connectDB();
     const adminIds = await Membership.find({
       societyId: input.societyId,
-      role: { $in: ["owner", "admin"] },
+      role: { $in: ["owner", "admin", "chairman", "secretary", "treasurer"] },
       status: "active",
     }).distinct("userId");
     for (const rawAdminId of adminIds) {

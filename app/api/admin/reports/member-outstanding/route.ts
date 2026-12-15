@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
-import { canManageSociety, getSocietyContext } from "@/app/lib/society";
+import { getSocietyContext, hasSocietyPermission } from "@/app/lib/society";
 import { Types } from "mongoose";
 import Bill from "@/app/models/Bill";
 import Membership from "@/app/models/Membership";
@@ -26,10 +26,10 @@ export async function GET(request: NextRequest) {
     }
 
     const { context } = result;
-    const isAdmin = canManageSociety(context.membershipRole);
+    const isAdmin = hasSocietyPermission(context.membershipRole, "view_financials");
 
     if (!isAdmin) {
-      return apiError("Only society admins can access member outstanding reports.", 403);
+      return apiError("Financial reporting access required.", 403);
     }
 
     const societyId = context.societyId;

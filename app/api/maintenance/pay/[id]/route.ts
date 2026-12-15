@@ -8,10 +8,11 @@ import {
   PAYMENT_METHODS,
   recordMaintenancePayment,
 } from "@/app/lib/maintenanceService";
+import { createPaymentRequest } from "@/app/lib/paymentRequestService";
 import { rupeesToPaise } from "@/app/lib/money";
 import { checkRateLimit } from "@/app/lib/rateLimit";
 import { getRequestId } from "@/app/lib/requestContext";
-import { canManageSociety, getSocietyContext } from "@/app/lib/society";
+import { canApprovePayments, getSocietyContext } from "@/app/lib/society";
 import { payBillSchema } from "@/app/lib/validation";
 
 export async function POST(
@@ -79,12 +80,33 @@ export async function POST(
 
     const { context } = societyResult;
 
+    if (!canApprovePayments(context.membershipRole)) {
+      const requestResult = await createPaymentRequest({
+        maintenanceId: id,
+        userId: context.auth.userId,
+        societyId: context.societyId,
+        paymentMethod,
+        amountPaise,
+        reference: typeof rawBody?.reference === "string" ? rawBody.reference : undefined,
+        chequeNumber: typeof rawBody?.chequeNumber === "string" ? rawBody.chequeNumber : undefined,
+        bank: typeof rawBody?.bank === "string" ? rawBody.bank : undefined,
+        chequeDate: typeof rawBody?.chequeDate === "string" ? rawBody.chequeDate : undefined,
+        notes: typeof rawBody?.notes === "string" ? rawBody.notes : undefined,
+        idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
+        requestId: getRequestId(request),
+      });
+      if (!requestResult.ok) return apiError(requestResult.message, requestResult.status);
+      return apiSuccess(
+        { paymentRequest: requestResult.request, pending: true, replayed: requestResult.replayed },
+        "Payment request sent to the society committee for approval.",
+        requestResult.replayed ? 200 : 202
+      );
+    }
+
     const result = await recordMaintenancePayment({
       maintenanceId: id,
       requesterId: context.auth.userId,
-      requesterRole: canManageSociety(context.membershipRole)
-        ? "admin"
-        : "resident",
+      requesterRole: "admin",
       paymentMethod,
       societyId: context.societyId,
       amountPaise,

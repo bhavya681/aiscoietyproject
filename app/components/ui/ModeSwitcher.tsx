@@ -11,7 +11,7 @@ type Mode = "resident" | "society-admin" | "web-admin";
 
 function resolveMode(pathname: string): Mode {
   if (pathname.startsWith("/main-admin")) return "web-admin";
-  if (pathname.startsWith("/admin")) return "society-admin";
+  if (["/admin", "/payment-requests", "/watchman", "/security-watchmen", "/society-management", "/role-applications"].some((path) => pathname.startsWith(path))) return "society-admin";
   return "resident";
 }
 
@@ -47,13 +47,17 @@ export function ModeSwitcher({
 
   const user = userProp !== undefined ? userProp : fetchedUser;
   const societyRole = user?.activeSociety?.role;
-  const canSocietyAdmin = societyRole === "owner" || societyRole === "admin";
+  const canSocietyAdmin = Boolean(societyRole && societyRole !== "resident");
   const canWebAdmin = Boolean(isPlatformAdmin ?? user?.platformAdmin);
 
   const options: { key: Mode; label: string; short: string; href: string; icon: typeof User }[] = [
     { key: "resident", label: "Resident", short: "User", href: "/dashboard", icon: User },
   ];
-  if (canSocietyAdmin) options.push({ key: "society-admin", label: "Society Admin", short: "Society", href: "/admin", icon: Building2 });
+  if (canSocietyAdmin) {
+    const roleLabel = societyRole === "owner" ? "Society owner" : societyRole === "admin" ? "Committee workspace" : `${societyRole!.replace("_", " ")} workspace`;
+    const societyHref = societyRole === "watchman" ? "/watchman" : societyRole === "internal_auditor" || societyRole === "external_auditor" ? "/admin/reports" : societyRole === "accountant" || societyRole === "treasurer" ? "/payment-requests" : "/admin";
+    options.push({ key: "society-admin", label: roleLabel, short: "Society", href: societyHref, icon: Building2 });
+  }
   if (canWebAdmin) options.push({ key: "web-admin", label: "Web Admin", short: "Web", href: "/main-admin", icon: Shield });
 
   // No switcher until we know permissions; and hide if only 1 mode.

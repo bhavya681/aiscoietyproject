@@ -33,7 +33,7 @@ const PAYMENT_METHODS = [
     desc: "Pay in person with a manual voucher",
   },
   {
-    value: "other",
+    value: "cheque",
     label: "Cheque or demand draft",
     desc: "Submit a cheque at the society office",
   },
@@ -41,8 +41,41 @@ const PAYMENT_METHODS = [
 
 type PaymentMethod = (typeof PAYMENT_METHODS)[number]["value"];
 
+type PaymentConfig = {
+  upiId: string;
+  accountHolderName: string;
+  paymentInstructions?: string;
+  qrPayload?: string;
+};
+
+type PaymentRequestSummary = {
+  _id: string;
+  amountPaise: number;
+  paymentMethod: string;
+  status: string;
+  createdAt: string;
+};
+
 async function fetchPending(): Promise<PendingResponse> {
   return apiFetch<PendingResponse>("/maintenance/pending");
+}
+
+async function fetchPaymentConfig(): Promise<PaymentConfig | null> {
+  try {
+    const data = await apiFetch<{ paymentConfig: PaymentConfig | null }>("/admin/payment-config");
+    return data.paymentConfig;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPaymentRequests(): Promise<PaymentRequestSummary[]> {
+  try {
+    const data = await apiFetch<{ requests: PaymentRequestSummary[] }>("/maintenance/payment-requests");
+    return data.requests ?? [];
+  } catch {
+    return [];
+  }
 }
 
 export default function MaintenancePage() {
@@ -50,6 +83,8 @@ export default function MaintenancePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig | null>(null);
+  const [paymentRequests, setPaymentRequests] = useState<PaymentRequestSummary[]>([]);
 
   const [method, setMethod] = useState<PaymentMethod>("upi");
   const [paying, setPaying] = useState(false);
@@ -57,19 +92,24 @@ export default function MaintenancePage() {
     id: string;
     amount: number;
   } | null>(null);
+  const [chequeNumber, setChequeNumber] = useState("");
+  const [chequeBank, setChequeBank] = useState("");
+  const [chequeDate, setChequeDate] = useState("");
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
       try {
-        const pending = await fetchPending();
+        const [pending, config, requests] = await Promise.all([fetchPending(), fetchPaymentConfig(), fetchPaymentRequests()]);
 
         if (cancelled) {
           return;
         }
 
         setData(pending);
+        setPaymentConfig(config);
+        setPaymentRequests(requests);
         setError("");
       } catch (caught) {
         if (!cancelled) {
@@ -112,17 +152,20 @@ export default function MaintenancePage() {
         {
           method: "POST",
           headers: { "Idempotency-Key": idempotencyKey },
-          body: { paymentMethod: method, confirmation: true },
+          body: {
+            paymentMethod: method,
+            confirmation: true,
+            ...(method === "cheque" ? { chequeNumber, bank: chequeBank, chequeDate } : {}),
+          },
         }
       );
 
-      setNotice(
-        `Payment of ${formatCurrency(
-          result.amount
-        )} recorded. Transaction ID: ${result.transactionId}`
-      );
+      setNotice(result.pending
+        ? `Payment request for ${formatCurrency(paymentToConfirm.amount)} sent to the society committee. Your bill will change after approval.`
+        : `Payment of ${formatCurrency(result.amount ?? paymentToConfirm.amount)} recorded${result.transactionId ? `. Transaction ID: ${result.transactionId}` : ""}.`);
 
       setData(await fetchPending());
+      setPaymentRequests(await fetchPaymentRequests());
     } catch (caught) {
       setError(
         caught instanceof ApiError
@@ -132,6 +175,9 @@ export default function MaintenancePage() {
     } finally {
       setPaying(false);
       setPaymentToConfirm(null);
+      setChequeNumber("");
+      setChequeBank("");
+      setChequeDate("");
     }
   }
 
@@ -304,6 +350,8 @@ export default function MaintenancePage() {
                 </div>
               )}
             </section>
+
+            {paymentRequests.length > 0 && <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-card sm:p-6"><h2 className="text-sm font-medium text-foreground">Payment requests</h2><p className="mt-0.5 text-xs text-muted-foreground">Your bill changes only after a committee reviewer approves the request.</p><div className="mt-4 space-y-2">{paymentRequests.map((request) => <div key={request._id} className="flex items-center justify-between gap-3 rounded-xl border border-border/70 px-3 py-2.5"><div><p className="text-xs font-medium capitalize text-foreground">{request.paymentMethod.replace("_", " ")}</p><p className="mt-0.5 text-[11px] text-muted-foreground">{new Date(request.createdAt).toLocaleDateString("en-IN")}</p></div><div className="text-right"><p className="text-xs font-semibold text-foreground">{formatCurrency(request.amountPaise / 100)}</p><StatusBadge variant={request.status === "approved" ? "success" : request.status === "rejected" ? "danger" : "warning"} size="sm">{request.status}</StatusBadge></div></div>)}</div></section>}
           </div>
 
           <div className="space-y-5 xl:col-span-5">
@@ -381,13 +429,13 @@ export default function MaintenancePage() {
               </h2>
 
               <p className="mt-3 text-[13px] font-medium text-foreground">
-                Palm Grove Co-op Housing Society Ltd.
+                {paymentConfig ? "Approved society payment account" : "UPI account pending approval"}
               </p>
 
               <div className="mt-2 divide-y divide-border/70 text-[11px]">
-                <DetailRow label="Account number" value="50200049281921" />
-                <DetailRow label="IFSC" value="HDFC0001284" />
-                <DetailRow label="Branch" value="Bandra West, Mumbai" />
+                <DetailRow label="UPI ID" value={paymentConfig?.upiId ?? "Not available yet"} />
+                <DetailRow label="Account holder" value={paymentConfig?.accountHolderName ?? "Main admin approval required"} />
+                {paymentConfig?.paymentInstructions ? <DetailRow label="Instructions" value={paymentConfig.paymentInstructions} /> : null}
               </div>
             </section>
           </div>
@@ -450,6 +498,14 @@ export default function MaintenancePage() {
               </div>
             </dl>
 
+            {method === "cheque" && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-muted-foreground">Cheque number<input value={chequeNumber} onChange={(event) => setChequeNumber(event.target.value)} required className="mt-1 h-9 w-full rounded-lg border border-input bg-card px-2.5 text-xs text-foreground" /></label>
+                <label className="text-xs text-muted-foreground">Bank<input value={chequeBank} onChange={(event) => setChequeBank(event.target.value)} required className="mt-1 h-9 w-full rounded-lg border border-input bg-card px-2.5 text-xs text-foreground" /></label>
+                <label className="text-xs text-muted-foreground sm:col-span-2">Cheque date<input type="date" value={chequeDate} onChange={(event) => setChequeDate(event.target.value)} required className="mt-1 h-9 w-full rounded-lg border border-input bg-card px-2.5 text-xs text-foreground" /></label>
+              </div>
+            )}
+
             <div className="mt-5 flex gap-2">
               <button
                 type="button"
@@ -465,7 +521,7 @@ export default function MaintenancePage() {
                 disabled={paying}
                 className="flex h-10 flex-[1.4] items-center justify-center rounded-[10px] bg-primary text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
               >
-                {paying ? "Recording payment..." : "Confirm payment"}
+                {paying ? "Submitting..." : method === "upi" ? "Submit payment request" : "Request approval"}
               </button>
             </div>
           </div>

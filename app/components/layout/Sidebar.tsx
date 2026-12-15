@@ -23,12 +23,11 @@ import {
   X,
   ClipboardList,
   Percent,
-  ArrowRightLeft,
 } from "lucide-react";
 
 import { apiFetch } from "@/app/lib/api";
 import type { Profile, Role, SocietySummary } from "@/app/lib/types";
-import { canManageSocietySecurity } from "@/app/lib/types";
+import { canManageSocietySecurity, canUseSocietyWorkspace, type MembershipRole } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { cn } from "@/app/lib/utils";
 import { Logo } from "@/app/components/ui/Logo";
@@ -48,15 +47,41 @@ const SUPPORT_NAVIGATION = [
 ] as const;
 
 const ADMIN_NAVIGATION = [
-  { name: "Society Admin", href: "/admin", icon: Shield },
+  { name: "Committee workspace", href: "/admin", icon: Shield },
   { name: "Buildings, wings & flats", href: "/society-management?tab=structure", icon: Building2 },
   { name: "Assignment requests", href: "/society-management?tab=requests", icon: ClipboardList },
   { name: "Maintenance rates & bills", href: "/society-management?tab=rates", icon: Percent },
-  { name: "Transfer admin", href: "/society-management?tab=transfer", icon: ArrowRightLeft },
+  { name: "Payment settings", href: "/payment-settings", icon: ClipboardList },
+  { name: "Payment approvals", href: "/payment-requests", icon: ClipboardList },
   { name: "Role applications", href: "/role-applications", icon: UserPlus },
   { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
   { name: "Security & Watchmen", href: "/security-watchmen", icon: ShieldCheck },
 ] as const;
+
+function committeeNavigation(role?: MembershipRole | null) {
+  if (!canUseSocietyWorkspace(role)) return [];
+  if (role === "watchman") return SECURITY_NAVIGATION;
+  if (role === "internal_auditor" || role === "external_auditor") {
+    return ADMIN_NAVIGATION.filter((item) => ["Committee workspace", "Reports & Charts"].includes(item.name));
+  }
+  if (role === "accountant") {
+    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts"].includes(item.name));
+  }
+  if (role === "treasurer") {
+    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Security & Watchmen"].includes(item.name));
+  }
+  if (role === "secretary") {
+    return ADMIN_NAVIGATION.filter((item) => !["Transfer admin", "Payment approvals"].includes(item.name));
+  }
+  return ADMIN_NAVIGATION;
+}
+
+function committeeLabel(role?: MembershipRole | null) {
+  if (role === "owner") return "Society owner";
+  if (role === "admin") return "Committee workspace";
+  if (role) return `${role.replace("_", " ")} workspace`;
+  return "Society workspace";
+}
 
 const WATCHMAN_NAVIGATION = [
   { name: "Watchman dashboard", href: "/watchman", icon: ShieldCheck },
@@ -102,6 +127,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
+  const committeeItems = committeeNavigation(societyRole);
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("societyai:sidebar-collapsed") === "true";
@@ -177,11 +203,11 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           />
         </div>
 
-        {role === "admin" && (
+        {committeeItems.length > 0 && (
           <div className="mt-5">
             <NavGroup
-              label="Society Admin"
-              items={ADMIN_NAVIGATION}
+              label={committeeLabel(societyRole)}
+              items={committeeItems}
               pathname={pathname}
               search={searchParams.toString()}
               collapsed={collapsed}
@@ -189,7 +215,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           </div>
         )}
 
-        {role !== "admin" && canManageSocietySecurity(societyRole) && (
+        {role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole) && (
           <div className="mt-5">
             <NavGroup
               label="Security"
@@ -513,14 +539,15 @@ export function MobileSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
+  const committeeItems = committeeNavigation(societyRole);
   const groups = [
     { label: "Workspace", items: WORKSPACE_NAVIGATION },
     { label: "Your account", items: SUPPORT_NAVIGATION },
     { label: "Society", items: SOCIETY_NAVIGATION },
-    ...(role === "admin"
-      ? [{ label: "Society Admin", items: ADMIN_NAVIGATION }]
+    ...(committeeItems.length > 0
+      ? [{ label: committeeLabel(societyRole), items: committeeItems }]
       : []),
-    ...(role !== "admin" && canManageSocietySecurity(societyRole)
+    ...(role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole)
       ? [{ label: "Security", items: SECURITY_NAVIGATION }]
       : []),
     ...(societyRole === "watchman"

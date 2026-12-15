@@ -3,6 +3,7 @@ import type { NextResponse } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import type { AuthUser } from "@/app/lib/auth";
 import { recordMaintenancePayment } from "@/app/lib/maintenanceService";
+import { createPaymentRequest } from "@/app/lib/paymentRequestService";
 
 import {
   consumePendingAction,
@@ -144,25 +145,50 @@ export async function handlePaymentConfirmation(options: {
     };
   }
 
-  const requesterRole =
+  const requesterRole: "admin" | "resident" =
     action.societyRole === "owner" || action.societyRole === "admin"
       ? "admin"
       : "resident";
 
-  const result = await recordMaintenancePayment({
-    maintenanceId: action.maintenanceId,
-    requesterId: user.userId,
-    requesterRole,
-    paymentMethod: action.paymentMethod,
-    societyId: action.societyId ?? user.societyId,
-    amountPaise: action.amountPaise,
-    idempotencyKey: action.id,
-  });
+  const societyId = action.societyId ?? user.societyId;
+  const result = requesterRole === "resident"
+    ? await createPaymentRequest({
+        maintenanceId: action.maintenanceId,
+        userId: user.userId,
+        societyId: societyId ?? "",
+        paymentMethod: action.paymentMethod,
+        amountPaise: action.amountPaise,
+        idempotencyKey: action.id,
+      })
+    : await recordMaintenancePayment({
+        maintenanceId: action.maintenanceId,
+        requesterId: user.userId,
+        requesterRole,
+        paymentMethod: action.paymentMethod,
+        societyId,
+        amountPaise: action.amountPaise,
+        idempotencyKey: action.id,
+      });
 
   if (!result.ok) {
     return {
       handled: true,
       response: apiError(result.message, result.status),
+    };
+  }
+
+  if ("request" in result) {
+    const amountPaise = Number(result.request?.amountPaise ?? 0);
+    const amountText = `₹${(amountPaise / 100).toLocaleString("en-IN")}`;
+    const pendingMessage = `Payment request submitted for ${amountText} via ${action.paymentMethod.replace("_", " ")}. A society committee member must approve it before your bill changes.`;
+    return {
+      handled: true,
+      response: apiSuccess({
+        ui: `root = Answer([intro, note])\nintro = TextBlock(${JSON.stringify(pendingMessage)})\nnote = Callout(${JSON.stringify("Your bill remains pending until approval.")}, "Approval pending", "warning")`,
+        paymentRequest: { amountPaise, method: action.paymentMethod, pending: true },
+        source: "confirmation",
+        toolCalls: [{ name: "request_payment", status: "success" as const }],
+      }, pendingMessage, 202),
     };
   }
 

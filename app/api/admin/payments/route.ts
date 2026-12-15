@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { checkRateLimit } from "@/app/lib/rateLimit";
-import { requireSocietyAdmin } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import { formatINRFromPaise } from "@/app/lib/money";
 import { isValidObjectId } from "@/app/lib/auth";
 import { paginationSchema } from "@/app/lib/validation";
@@ -14,7 +14,7 @@ import User from "@/app/models/User";
 /** Lists payments belonging only to the active society. */
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireSocietyAdmin(request);
+    const gate = await requireSocietyPermission(request, "view_financials");
     if (!gate.ok) return gate.response;
 
     const { context } = gate;

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
 import { listBills } from "@/app/lib/billingService";
-import { canManageSociety, getSocietyContext } from "@/app/lib/society";
+import { getSocietyContext, hasSocietyPermission } from "@/app/lib/society";
 import { paginationSchema } from "@/app/lib/validation";
 import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
     const billingPeriod = request.nextUrl.searchParams.get("billingPeriod");
     const status = request.nextUrl.searchParams.get("status");
     const requestedUserId = request.nextUrl.searchParams.get("userId");
-    const isAdmin = canManageSociety(context.membershipRole);
+    const isAdmin = hasSocietyPermission(context.membershipRole, "view_financials");
     const activeFlatApproved = !isAdmin && context.account.activeFlatId
       ? await FlatMemberAssociation.exists({
           societyId: context.societyId,

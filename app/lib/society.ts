@@ -23,6 +23,7 @@ export const SOCIETY_PERMISSIONS = [
   "view_security",
   "manage_billing",
   "prepare_financials",
+  "approve_payments",
   "approve_financials",
   "view_financials",
   "audit_financials",
@@ -39,11 +40,13 @@ const ROLE_PERMISSIONS: Record<MembershipRole, readonly SocietyPermission[]> = {
     "manage_role_applications",
     "manage_security",
     "view_security",
+    "prepare_financials",
+    "approve_payments",
     "approve_financials",
     "view_financials",
   ],
   secretary: ["manage_members", "manage_role_applications", "manage_security", "view_security", "prepare_financials", "view_financials"],
-  treasurer: ["view_security", "prepare_financials", "approve_financials", "view_financials"],
+  treasurer: ["view_security", "prepare_financials", "approve_payments", "approve_financials", "view_financials"],
   accountant: ["view_security", "prepare_financials", "view_financials"],
   internal_auditor: ["view_security", "view_financials", "audit_financials", "raise_audit_queries"],
   external_auditor: ["view_financials", "audit_financials", "raise_audit_queries"],
@@ -114,7 +117,11 @@ export async function uniqueInviteCode(): Promise<string> {
 }
 
 export function canManageSociety(role: MembershipRole): boolean {
-  return role === "owner" || role === "admin";
+  return ["owner", "admin", "chairman", "secretary"].includes(role);
+}
+
+export function canApprovePayments(role: MembershipRole): boolean {
+  return hasSocietyPermission(role, "approve_payments");
 }
 
 export function canManageSecurity(role: MembershipRole): boolean {
@@ -340,7 +347,7 @@ export async function requireSocietyAdmin(request: NextRequest): Promise<
   if (!canManageSociety(result.context.membershipRole)) {
     return {
       ok: false,
-      response: apiError("Society admin access required.", 403),
+      response: apiError("Committee management access required.", 403),
     };
   }
 

@@ -73,6 +73,14 @@ export function canManageSocietySecurity(role?: MembershipRole | null): boolean 
   return ["owner", "admin", "chairman", "secretary"].includes(role ?? "");
 }
 
+export function canUseSocietyWorkspace(role?: MembershipRole | null): boolean {
+  return role !== undefined && role !== null && role !== "resident";
+}
+
+export function canApproveSocietyPayments(role?: MembershipRole | null): boolean {
+  return ["owner", "admin", "chairman", "treasurer"].includes(role ?? "");
+}
+
 export type MaintenanceRecord = {
   _id: string;
   userId: string;
@@ -125,8 +133,11 @@ export type InvoiceResponse = {
 };
 
 export type PaymentResponse = {
-  amount: number;
-  transactionId: string;
+  amount?: number;
+  transactionId?: string;
+  pending?: boolean;
+  replayed?: boolean;
+  paymentRequest?: { _id?: string; amountPaise?: number; paymentMethod?: string; status?: string };
 };
 
 export type ChatConfirmation = {

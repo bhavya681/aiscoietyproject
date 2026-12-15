@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
-import { requireSocietyAdmin } from "@/app/lib/society";
+import { requireSocietyPermission } from "@/app/lib/society";
 import Bill from "@/app/models/Bill";
 import Payment from "@/app/models/Payment";
 import InterestWaiver from "@/app/models/InterestWaiver";
@@ -11,7 +11,7 @@ import { writeAuditLog } from "@/app/lib/audit";
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireSocietyAdmin(request);
+    const gate = await requireSocietyPermission(request, "view_financials");
 
     if (!gate.ok) {
       return gate.response;
