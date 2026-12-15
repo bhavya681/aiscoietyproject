@@ -167,7 +167,7 @@ export async function POST(request: NextRequest) {
 
     await writeAuditLog({
       societyId,
-      actorId: scope.scope === "platform" ? "platform-admin" : "society-admin",
+      actorId: "000000000000000000000000",
       action: "maintenance.created",
       entityType: "Maintenance",
       entityId: String((created[0] as { _id: unknown })?._id ?? ""),
@@ -181,8 +181,8 @@ export async function POST(request: NextRequest) {
     );
   } catch (error) {
     console.error("Create maintenance error:", error);
-
-    return apiError("Internal server error.", 500);
+    const msg = error instanceof Error ? error.message : "Internal server error.";
+    return apiError(msg, 500);
   }
 }
 

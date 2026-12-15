@@ -36,7 +36,7 @@ export default function FilterBar({
             type="search"
             name="search"
             placeholder={searchPlaceholder}
-            value={searchValue}
+            defaultValue={searchValue}
             className="h-9 w-64 pl-10 pr-4 rounded-[10px] border border-input bg-card text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10"
           />
         </div>
@@ -44,11 +44,12 @@ export default function FilterBar({
           <div key={filter.key} className="relative">
             <select
               name={filter.key}
+              defaultValue={filter.value ?? ""}
               className="h-9 pl-4 pr-10 rounded-[10px] border border-input bg-card text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 appearance-none cursor-pointer"
             >
               <option value="">All {filter.label}</option>
               {filter.options.map((opt) => (
-                <option key={opt.value} value={opt.value} selected={filter.value === opt.value}>
+                <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}

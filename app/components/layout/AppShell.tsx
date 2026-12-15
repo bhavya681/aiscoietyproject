@@ -2,8 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 
-import Navbar from "./Navbar";
-import Sidebar from "./Sidebar";
+import Sidebar, { MobileSidebar } from "./Sidebar";
 import type { Profile, Role } from "@/app/lib/types";
 import GlobalLoadingIndicator from "@/app/components/ui/GlobalLoadingIndicator";
 import { getCachedProfile, readCachedProfile } from "@/app/lib/profileCache";
@@ -22,6 +21,7 @@ export default function AppShell({
   fullBleed?: boolean;
 }) {
   const [user, setUser] = useState<Profile | null>(() => readCachedProfile());
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -64,7 +64,23 @@ export default function AppShell({
   return (
     <div className="mobile-app-shell flex h-dvh flex-col overflow-hidden bg-background selection:bg-primary/20">
       <GlobalLoadingIndicator />
-      <Navbar user={user} role={sidebarRole} isPlatformAdmin={isPlatformAdmin} />
+
+      <button
+        type="button"
+        onClick={() => setMobileMenuOpen(true)}
+        aria-label="Open navigation"
+        className="fixed left-3 top-3 z-40 flex h-9 w-9 items-center justify-center rounded-[10px] border border-border/80 bg-card text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground lg:hidden"
+      >
+        <span className="text-xs font-bold">☰</span>
+      </button>
+
+      <MobileSidebar
+        user={user}
+        role={sidebarRole}
+        isPlatformAdmin={isPlatformAdmin}
+        open={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
+      />
 
       <div className="flex min-h-0 flex-1 justify-center">
         <Sidebar role={sidebarRole} user={user} isPlatformAdmin={isPlatformAdmin} />

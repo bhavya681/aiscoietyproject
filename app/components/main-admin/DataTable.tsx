@@ -44,7 +44,6 @@ export default function DataTable<T>({
 
   return (
     <div className={cn("overflow-x-auto", className)}>
-      {/* Desktop/table table view */}
       <table className="w-full text-left sm:table">
         <caption className="sr-only">Data table</caption>
         <thead>
@@ -75,7 +74,6 @@ export default function DataTable<T>({
         </tbody>
       </table>
 
-      {/* Mobile stacked card view */}
       {mobileColumns.length > 0 && (
         <div className="sm:hidden space-y-3">
           {data.map((row, index) => (

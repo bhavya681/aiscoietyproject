@@ -28,6 +28,7 @@ import type { Profile, Role, SocietySummary } from "@/app/lib/types";
 import { canManageSocietySecurity } from "@/app/lib/types";
 import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { cn } from "@/app/lib/utils";
+import { Logo } from "@/app/components/ui/Logo";
 import { clearProfileCache } from "@/app/lib/profileCache";
 
 const WORKSPACE_NAVIGATION = [
@@ -105,18 +106,23 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
     <aside
       suppressHydrationWarning
       className={cn(
-        "sticky top-0 hidden h-full shrink-0 flex-col border-r border-border/70 bg-card/35 transition-[width] duration-200 lg:flex",
+        "sticky top-0 hidden h-full shrink-0 flex-col border-r border-border/70 bg-card/35 transition-[width] duration-200 lg:flex relative",
         collapsed ? "w-[72px]" : "w-[252px]"
       )}
     >
-      <div className="flex h-14 items-center justify-end gap-2 border-b border-border/60 px-3">
+      <div className="flex h-14 items-center justify-between gap-2 border-b border-border/60 px-3">
+        {!collapsed && (
+          <Link href="/dashboard" className="flex items-center">
+            <Logo size="sm" />
+          </Link>
+        )}
         <button
           type="button"
           onClick={toggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className={cn(
             "flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-            collapsed && "absolute left-[58px] top-5 z-10 border border-border bg-card shadow-sm"
+            collapsed && "mx-auto"
           )}
         >
           <ChevronLeft
@@ -160,7 +166,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           <div className="mt-5">
             <NavGroup
               label="Society Admin"
-              items={ADMIN_NAVIGATION}
+              items={[{ name: "Society Admin", href: "/admin", icon: Shield }]}
               pathname={pathname}
               collapsed={collapsed}
             />
@@ -399,9 +405,13 @@ function SidebarAccount({
           <Link
             href="/profile"
             title="Your profile"
-            className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-primary text-[11px] font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] overflow-hidden transition-opacity hover:opacity-90"
           >
-            {initials}
+            <img
+              src={`https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user?.name || "R")}`}
+              alt={user?.name || "Resident"}
+              className="h-9 w-9"
+            />
           </Link>
 
           {showTheme && <ThemeToggle side="top" align="left" />}
@@ -428,8 +438,12 @@ function SidebarAccount({
         onClick={onNavigate}
         className="group flex items-center gap-2.5 rounded-xl p-2 transition-colors hover:bg-muted/70"
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary text-[11px] font-semibold text-primary-foreground">
-          {initials}
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] overflow-hidden">
+          <img
+            src={`https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(user?.name || "R")}`}
+            alt={user?.name || "Resident"}
+            className="h-9 w-9"
+          />
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-medium text-foreground">
@@ -513,9 +527,9 @@ export function MobileSidebar({
         )}
       >
         <div className="flex h-16 items-center justify-between border-b border-border/70 px-4">
-          <span className="text-sm font-semibold tracking-tight text-foreground">
-            Navigation
-          </span>
+          <Link href="/dashboard" onClick={onClose} className="flex items-center">
+            <Logo size="md" />
+          </Link>
 
           <button
             type="button"
