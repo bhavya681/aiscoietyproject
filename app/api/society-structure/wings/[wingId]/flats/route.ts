@@ -15,6 +15,21 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
   const input = Array.isArray(body?.flats) ? body.flats : [body];
   if (!input.length || input.some((item) => !item || typeof item.number !== "string" || !item.number.trim() || typeof item.bhkType !== "string" || !item.bhkType.trim())) return apiError("Each flat needs a number and BHK type.", 400);
-  const documents = input.map((item) => ({ societyId: gate.context.societyId, buildingId: String(wing.buildingId), wingId, number: String(item.number).trim(), bhkType: String(item.bhkType).trim(), carpetArea: typeof item.carpetArea === "number" && item.carpetArea >= 0 ? item.carpetArea : null, status: "vacant" }));
+  const occupancyStatuses = ["owner_occupied", "rented", "vacant", "unknown"];
+  const parkingTypes = ["open", "covered", "stilt", "basement", "secured", "other"];
+  const documents = input.map((item) => ({
+    societyId: gate.context.societyId,
+    buildingId: String(wing.buildingId),
+    wingId,
+    number: String(item.number).trim(),
+    bhkType: String(item.bhkType).trim(),
+    carpetArea: typeof item.carpetArea === "number" && item.carpetArea >= 0 ? item.carpetArea : null,
+    builtupArea: typeof item.builtupArea === "number" && item.builtupArea >= 0 ? item.builtupArea : null,
+    occupancyStatus: occupancyStatuses.includes(item.occupancyStatus) ? item.occupancyStatus : "unknown",
+    parkingAvailable: Boolean(item.parkingAvailable ?? false),
+    parkingSlots: Number.isInteger(item.parkingSlots) && item.parkingSlots >= 0 ? item.parkingSlots : 0,
+    parkingType: parkingTypes.includes(item.parkingType) ? item.parkingType : null,
+    status: "vacant",
+  }));
   try { const flats = await Flat.insertMany(documents, { ordered: true }); for (const flat of flats) await writeAuditLog({ societyId: gate.context.societyId, actorId: gate.context.auth.userId, action: "flat.created", entityType: "Flat", entityId: String(flat._id), after: flat.toObject() }); return apiSuccess({ flats }, "Flat(s) created.", 201); } catch (error) { if ((error as { code?: number })?.code === 11000) return apiError("A flat number already exists in this wing.", 409); return apiError("Internal server error.", 500); }
 }

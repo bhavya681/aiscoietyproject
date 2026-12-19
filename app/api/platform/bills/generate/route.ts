@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
       societyId,
       societySlug: society.slug,
       billingPeriod: parsed.data.billingPeriod,
-      amountPaise: rupeesToPaise(parsed.data.amount),
+      amountPaise: rupeesToPaise(parsed.data.amount ?? 0),
       dueDate: new Date(parsed.data.dueDate),
       creatorId: gate.context.auth.userId,
       userIds: parsed.data.userIds ?? parsed.data.memberIds,

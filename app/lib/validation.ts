@@ -37,15 +37,18 @@ export const paymentMethodSchema = z.enum([
 ]);
 
 export const generateBillsSchema = z.object({
-  billingPeriod: billingPeriodSchema,
-  amount: moneyInputSchema,
-  dueDate: z.string().min(1, "Due date is required."),
-  reason: z.string().min(1, "Reason is required.").max(500),
-  userIds: z.array(objectIdSchema).max(500).optional(),
-  preview: z.boolean().default(false),
-  memberIds: z.array(objectIdSchema).max(500).optional(), // alias for UI
-  societyLevel: z.boolean().default(false),
-});
+    billingPeriod: billingPeriodSchema,
+    amount: moneyInputSchema.optional(),
+    dueDate: z.string().min(1, "Due date is required."),
+    reason: z.string().min(1, "Reason is required.").max(500),
+    userIds: z.array(objectIdSchema).max(500).optional(),
+    preview: z.boolean().default(false),
+    memberIds: z.array(objectIdSchema).max(500).optional(), // alias for UI
+    societyLevel: z.boolean().default(false),
+    pricingPlanId: objectIdSchema.optional(),
+    usePricing: z.boolean().optional(),
+    pricingDate: z.string().optional(),
+  });
 
 export const payBillSchema = z.object({
   amount: moneyInputSchema.optional(),

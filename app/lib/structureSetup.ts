@@ -15,10 +15,15 @@ export type SetupRow = {
   flatNumber: string;
   bhkType: string;
   carpetArea?: number | null;
+  builtupArea?: number | null;
   buildingDetails?: string;
   wingDetails?: string;
   floor?: string;
   parking?: string;
+  occupancyStatus?: string;
+  parkingAvailable?: boolean;
+  parkingSlots?: number;
+  parkingType?: string;
   ownerName?: string;
   ownerPhone?: string;
   tenantName?: string;
@@ -43,6 +48,11 @@ type QuickWing = {
   excludedNumbers?: string;
   bhkType?: string;
   carpetArea?: number | string;
+  builtupArea?: number | string;
+  occupancyStatus?: string;
+  parkingAvailable?: boolean | string;
+  parkingSlots?: number | string;
+  parkingType?: string;
 };
 
 type QuickBuilding = { name: string; details?: string; wings: QuickWing[] };
@@ -75,10 +85,15 @@ export function normalizeRows(input: unknown): SetupRow[] {
       flatNumber: text(row.flatNumber ?? row.number ?? row.flat ?? row["Flat Number"], 40),
       bhkType: text(row.bhkType ?? row.bhk ?? row["BHK Type"], 30) || "2 BHK",
       carpetArea: numberValue(row.carpetArea ?? row.area ?? row["Carpet Area"]),
+      builtupArea: numberValue(row.builtupArea ?? row["Built-up Area"] ?? row["Builtup Area"]),
       buildingDetails: text(row.buildingDetails ?? row["Building Details"], 500),
       wingDetails: text(row.wingDetails ?? row["Wing Details"], 500),
       floor: text(row.floor ?? row.floorLabel ?? row.Floor, 30),
       parking: text(row.parking ?? row["Parking Number"], 80),
+      occupancyStatus: text(row.occupancyStatus ?? row["Occupancy Status"], 30) || "unknown",
+      parkingAvailable: /^(1|true|yes|y)$/i.test(text(row.parkingAvailable ?? row["Parking Available"], 20)),
+      parkingSlots: numberValue(row.parkingSlots ?? row["Parking Slots"]) ?? 0,
+      parkingType: text(row.parkingType ?? row["Parking Type"], 30) || undefined,
       ownerName: text(row.ownerName ?? row["Owner Name"], 120),
       ownerPhone: text(row.ownerPhone ?? row["Owner Phone"], 40),
       tenantName: text(row.tenantName ?? row["Tenant Name"], 120),
@@ -108,11 +123,16 @@ export function buildQuickRows(buildings: unknown): SetupRow[] {
       const excludedNumbers = csvSet(wing.excludedNumbers);
       const bhkType = text(wing.bhkType, 30) || "2 BHK";
       const area = numberValue(wing.carpetArea);
+      const builtupArea = numberValue(wing.builtupArea);
+      const occupancyStatus = text(wing.occupancyStatus, 30) || "unknown";
+      const parkingAvailable = /^(1|true|yes|y)$/i.test(text(wing.parkingAvailable, 20));
+      const parkingSlots = numberValue(wing.parkingSlots) ?? 0;
+      const parkingType = text(wing.parkingType, 30) || undefined;
       const prefix = text(wing.flatPrefix, 20);
       const suffix = text(wing.flatSuffix, 20);
       if (customNumbers.length) {
         for (const flatNumber of customNumbers) {
-          if (!excludedNumbers.has(key(flatNumber))) rows.push({ buildingName, wingName, flatNumber: `${prefix}${flatNumber}${suffix}`, bhkType, carpetArea: area, buildingDetails: text(rawBuilding.details, 500) });
+          if (!excludedNumbers.has(key(flatNumber))) rows.push({ buildingName, wingName, flatNumber: `${prefix}${flatNumber}${suffix}`, bhkType, carpetArea: area, builtupArea, occupancyStatus, parkingAvailable, parkingSlots, parkingType, buildingDetails: text(rawBuilding.details, 500) });
         }
         continue;
       }
@@ -123,7 +143,7 @@ export function buildQuickRows(buildings: unknown): SetupRow[] {
         for (let unit = 1; unit <= flatsPerFloor; unit += 1) {
           const flatNumber = `${prefix}${floor}${String(unit).padStart(2, "0")}${suffix}`;
           if (excludedNumbers.has(key(flatNumber))) continue;
-          rows.push({ buildingName, wingName, flatNumber, bhkType, carpetArea: area, floor: floorLabel, buildingDetails: text(rawBuilding.details, 500) });
+          rows.push({ buildingName, wingName, flatNumber, bhkType, carpetArea: area, builtupArea, occupancyStatus, parkingAvailable, parkingSlots, parkingType, floor: floorLabel, buildingDetails: text(rawBuilding.details, 500) });
         }
       }
     }
@@ -205,7 +225,7 @@ export async function executeSetup(operationId: string, societyId: string, actor
       const flatQuery = Flat.findOne({ societyId, wingId, number: row.flatNumber }); if (session) flatQuery.session(session);
       const existing = await flatQuery;
       if (existing) { reused += 1; continue; }
-      const flat = new Flat({ societyId, buildingId, wingId, number: row.flatNumber, bhkType: row.bhkType || "2 BHK", carpetArea: row.carpetArea ?? null, status: "vacant" });
+      const flat = new Flat({ societyId, buildingId, wingId, number: row.flatNumber, bhkType: row.bhkType || "2 BHK", carpetArea: row.carpetArea ?? null, builtupArea: row.builtupArea ?? null, occupancyStatus: ["owner_occupied", "rented", "vacant", "unknown"].includes(row.occupancyStatus ?? "") ? row.occupancyStatus : "unknown", parkingAvailable: Boolean(row.parkingAvailable ?? false), parkingSlots: Number(row.parkingSlots ?? 0), parkingType: ["open", "covered", "stilt", "basement", "secured", "other"].includes(row.parkingType ?? "") ? row.parkingType : null, status: "vacant" });
       await flat.save(session ? { session } : undefined); createdFlatIds.push(String(flat._id)); flatsCreated += 1;
       await writeAuditLog({ societyId, actorId, action: "flat.created", entityType: "Flat", entityId: String(flat._id), after: { number: flat.number, buildingId, wingId, bhkType: flat.bhkType, source: operation.source } }, session);
     }

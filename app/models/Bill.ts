@@ -173,6 +173,31 @@ const BillSchema = new mongoose.Schema(
       trim: true,
       maxlength: 500,
     },
+    pricingPlanId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MaintenancePricingPlan",
+      default: null,
+    },
+    pricingVersionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MaintenancePricingPlanVersion",
+      default: null,
+    },
+    pricingVersion: { type: Number, default: null, min: 1 },
+    pricingStatus: {
+      type: String,
+      enum: ["matched", "default", "multiple", "no_match"],
+      default: null,
+    },
+    pricingCalculatedAt: { type: Date, default: null },
+    pricingMatchedRuleIds: {
+      type: [mongoose.Schema.Types.ObjectId],
+      default: [],
+    },
+    pricingSnapshot: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     metadata: {
       type: mongoose.Schema.Types.Mixed,
       default: {},

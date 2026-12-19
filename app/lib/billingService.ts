@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import type { ClientSession } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 
 import { financialYearForPeriod, isValidBillingPeriod } from "@/app/lib/billingRules";
 import { writeAuditLog } from "@/app/lib/audit";
@@ -8,12 +8,17 @@ import { runInTransaction } from "@/app/lib/dbTransaction";
 import { paiseToRupees } from "@/app/lib/money";
 import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
 import { syncBillMirror } from "@/app/lib/billIntegrity";
+import { resolvePricingForFlatDocument } from "@/app/lib/maintenancePricingService";
+import type { PricingCalculation, PricingPlanConfig } from "@/app/lib/maintenancePricing";
 import Membership, {
   type MembershipRole,
   type MembershipStatus,
 } from "@/app/models/Membership";
 import Bill from "@/app/models/Bill";
+import Flat from "@/app/models/Flat";
+import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 import Maintenance from "@/app/models/Maintenance";
+import MaintenancePricingPlan from "@/app/models/MaintenancePricingPlan";
 
 type EligibleMember = {
   userId: string;
@@ -55,6 +60,23 @@ export type GenerateBillsInput = {
   reason?: string;
   societyLevel?: boolean;
   bypassFinancialLock?: boolean;
+  pricingPlanId?: string;
+  usePricing?: boolean;
+  pricingDate?: Date;
+};
+
+type PlannedMember = EligibleMember & {
+  amountPaise: number;
+  flatId: string | null;
+  associationId: string | null;
+  pricing: {
+    planId: string;
+    planName: string;
+    versionId: string;
+    versionNumber: number;
+    calculation: PricingCalculation;
+    config: PricingPlanConfig;
+  } | null;
 };
 
 export type GeneratedBill = ReturnType<typeof serializeBill>;
@@ -194,8 +216,72 @@ export function serializeBill(bill: unknown): Record<string, unknown> {
     status: String(row.status ?? "issued"),
     paymentStatus: String(row.paymentStatus ?? "unpaid"),
     reason: String(row.reason ?? ""),
+    pricingPlanId: readString(row.pricingPlanId),
+    pricingVersionId: readString(row.pricingVersionId),
+    pricingVersion: row.pricingVersion === undefined || row.pricingVersion === null ? null : Number(row.pricingVersion),
+    pricingStatus: row.pricingStatus ? String(row.pricingStatus) : null,
+    pricingCalculatedAt: row.pricingCalculatedAt ?? null,
+    pricingSnapshot: row.pricingSnapshot ?? null,
     createdAt: row.createdAt ?? null,
     updatedAt: row.updatedAt ?? null,
+  };
+}
+
+function toEligible(member: PlannedMember): EligibleMember {
+  return {
+    userId: member.userId,
+    membershipId: member.membershipId,
+    name: member.name,
+    email: member.email,
+    flat: member.flat,
+    role: member.role,
+  };
+}
+
+function buildPricingSnapshot(
+  pricing: NonNullable<PlannedMember["pricing"]>,
+  member: PlannedMember
+): Record<string, unknown> {
+  const { calculation, config } = pricing;
+
+  return {
+    planId: pricing.planId,
+    planName: pricing.planName,
+    versionId: pricing.versionId,
+    versionNumber: pricing.versionNumber,
+    calculationDate: calculation.calculationDate,
+    status: calculation.status,
+    appliedRuleId: calculation.appliedRuleId,
+    appliedRuleName: calculation.appliedRuleName,
+    appliedRulePriority: calculation.appliedRulePriority,
+    isDefault: calculation.isDefault,
+    matchedRuleIds: calculation.matchedRuleIds,
+    candidateRules: calculation.candidateRules,
+    conflict: calculation.conflict,
+    warnings: calculation.warnings,
+    flat: calculation.flat,
+    breakdown: {
+      baseMaintenancePaise: calculation.baseMaintenancePaise,
+      areaChargePaise: calculation.areaChargePaise,
+      parkingChargePaise: calculation.parkingChargePaise,
+      rentalSurchargePaise: calculation.rentalSurchargePaise,
+      otherChargesPaise: calculation.otherChargesPaise,
+      totalPaise: calculation.totalPaise,
+    },
+    pricingConfig: {
+      effectiveFrom: config.effectiveFrom,
+      effectiveTo: config.effectiveTo,
+      defaultRuleId: config.defaultRuleId,
+      rules: config.rules,
+      parkingCharges: config.parkingCharges,
+      rentalSurcharge: config.rentalSurcharge,
+    },
+    billedFlat: {
+      flatId: member.flatId,
+      flatNumber: member.flat,
+      membershipId: member.membershipId,
+      associationId: member.associationId,
+    },
   };
 }
 
@@ -206,16 +292,28 @@ export async function generateBills(
     throw new RangeError("Invalid billing period.");
   }
 
-  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
-    throw new RangeError("Invalid amount.");
-  }
-
   if (Number.isNaN(input.dueDate.getTime())) {
     throw new RangeError("Invalid due date.");
   }
 
   if (!input.reason || typeof input.reason !== "string" || !input.reason.trim()) {
     throw new RangeError("Reason is required for bill generation.");
+  }
+
+  const pricingPlan = input.pricingPlanId
+    ? await MaintenancePricingPlan.findOne({
+        _id: input.pricingPlanId,
+        societyId: input.societyId,
+        status: "active",
+      }).lean()
+    : await MaintenancePricingPlan.findOne({ societyId: input.societyId, status: "active" })
+        .sort({ updatedAt: -1 })
+        .lean();
+
+  const pricingEnabled = input.usePricing !== false && Boolean(pricingPlan);
+
+  if (!pricingEnabled && (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0)) {
+    throw new RangeError("Invalid amount.");
   }
 
   const locked = await isPeriodLocked(input.societyId, input.billingPeriod);
@@ -268,11 +366,130 @@ export async function generateBills(
     }
   }
 
-  if (input.preview) {
-    const previewEligible: EligibleMember[] = [];
+  const associations = await FlatMemberAssociation.find({
+    societyId: input.societyId,
+    status: "approved",
+  })
+    .sort({ isPrimary: -1, createdAt: 1 })
+    .populate("flatId")
+    .lean();
+  const primaryByUser = new Map<string, any>();
+  for (const association of associations) {
+    const userId = String(association.userId);
+    const existing = primaryByUser.get(userId);
+    if (!existing || association.isPrimary) primaryByUser.set(userId, association);
+  }
 
+  const pricingDate = input.pricingDate ?? new Date(`${input.billingPeriod}-01T00:00:00.000Z`);
+  const planned: PlannedMember[] = [];
+
+  for (const member of eligible) {
+    let flatDoc: any = null;
+    let associationId: string | null = null;
+
+    const association = primaryByUser.get(member.userId) ?? null;
+    if (association) {
+      associationId = String(association._id);
+      flatDoc = association.flatId;
+      if (flatDoc && typeof flatDoc === "object" === false) {
+        flatDoc = await Flat.findById(flatDoc).lean();
+      }
+    }
+
+    if (!flatDoc) {
+      if (!member.flat) {
+        skipped.push({
+          userId: member.userId,
+          name: member.name,
+          reason: "No flat is assigned to this member.",
+        });
+        continue;
+      }
+      const flats = await Flat.find({
+        societyId: input.societyId,
+        number: member.flat,
+        active: { $ne: false },
+      })
+        .select("_id number")
+        .lean();
+      if (flats.length === 0) {
+        skipped.push({
+          userId: member.userId,
+          name: member.name,
+          reason: `Flat "${member.flat}" was not found.`,
+        });
+        continue;
+      }
+      if (flats.length > 1) {
+        skipped.push({
+          userId: member.userId,
+          name: member.name,
+          reason: `Flat "${member.flat}" matches multiple flats. Assign a primary flat association.`,
+        });
+        continue;
+      }
+      flatDoc = flats[0];
+    }
+
+    if (!flatDoc) {
+      skipped.push({
+        userId: member.userId,
+        name: member.name,
+        reason: "The flat for this member could not be loaded.",
+      });
+      continue;
+    }
+
+    let amountPaise = input.amountPaise;
+    let pricing: PlannedMember["pricing"] = null;
+
+    if (pricingEnabled) {
+      const resolution = await resolvePricingForFlatDocument(
+        input.societyId,
+        flatDoc,
+        pricingDate
+      );
+      if (!resolution) {
+        skipped.push({
+          userId: member.userId,
+          name: member.name,
+          reason: `No active pricing plan covers Flat ${flatDoc.number} for ${input.billingPeriod}.`,
+        });
+        continue;
+      }
+      if (resolution.calculation.status === "no_match") {
+        skipped.push({
+          userId: member.userId,
+          name: member.name,
+          reason: `No pricing rule matched Flat ${flatDoc.number}; flagged for admin review.`,
+        });
+        continue;
+      }
+      amountPaise = resolution.calculation.totalPaise;
+      pricing = {
+        planId: resolution.planId,
+        planName: resolution.planName,
+        versionId: resolution.versionId,
+        versionNumber: resolution.versionNumber,
+        calculation: resolution.calculation,
+        config: resolution.config,
+      };
+    }
+
+    planned.push({
+      ...member,
+      amountPaise,
+      flatId: String(flatDoc._id),
+      associationId,
+      pricing,
+    });
+  }
+
+  if (input.preview) {
     return runInTransaction(async (session) => {
-      for (const member of eligible) {
+      const previewEligible: PlannedMember[] = [];
+
+      for (const member of planned) {
         const reason = await duplicateReason(input, member, session);
 
         if (reason) {
@@ -291,10 +508,20 @@ export async function generateBills(
         ok: true,
         preview: true,
         billingPeriod: input.billingPeriod,
-        eligible: previewEligible,
+        eligible: previewEligible.map((member) => ({
+          userId: member.userId,
+          membershipId: member.membershipId,
+          name: member.name,
+          email: member.email,
+          flat: member.flat,
+          role: member.role,
+        })),
         created: [],
         skipped,
-        totalAmountPaise: previewEligible.length * input.amountPaise,
+        totalAmountPaise: previewEligible.reduce(
+          (sum, member) => sum + member.amountPaise,
+          0
+        ),
         replayed: false,
       };
     });
@@ -306,7 +533,7 @@ export async function generateBills(
   return runInTransaction(async (session) => {
     const created: GeneratedBill[] = [];
 
-    for (const member of eligible) {
+for (const member of planned) {
       const reason = await duplicateReason(input, member, session);
 
       if (reason) {
@@ -317,6 +544,10 @@ export async function generateBills(
         });
         continue;
       }
+
+      const snapshot = member.pricing
+        ? buildPricingSnapshot(member.pricing, member)
+        : null;
 
       try {
         const bill = await Bill.create(
@@ -334,23 +565,38 @@ export async function generateBills(
               financialYear,
               issueDate,
               dueDate: input.dueDate,
-              principalPaise: input.amountPaise,
+              principalPaise: member.amountPaise,
               paidPrincipalPaise: 0,
-              outstandingPrincipalPaise: input.amountPaise,
+              outstandingPrincipalPaise: member.amountPaise,
               interestPaise: 0,
               paidInterestPaise: 0,
               waivedInterestPaise: 0,
               penaltyPaise: 0,
               paidPenaltyPaise: 0,
               waivedPenaltyPaise: 0,
-              totalPayablePaise: input.amountPaise,
-              outstandingPaise: input.amountPaise,
+              totalPayablePaise: member.amountPaise,
+              outstandingPaise: member.amountPaise,
               status: "issued",
               paymentStatus: "unpaid",
               createdBy: input.creatorId,
               source: input.userIds?.length ? "individual" : "bulk",
               reason: input.reason ?? "",
-              metadata: {},
+              pricingPlanId: member.pricing?.planId ?? null,
+              pricingVersionId: member.pricing?.versionId ?? null,
+              pricingVersion: member.pricing?.versionNumber ?? null,
+              pricingStatus: member.pricing?.calculation.status ?? null,
+              pricingCalculatedAt: member.pricing
+                ? new Date(member.pricing.calculation.calculationDate)
+                : null,
+              pricingMatchedRuleIds: member.pricing
+                ? member.pricing.calculation.matchedRuleIds.map((ruleId) => new Types.ObjectId(ruleId))
+                : [],
+              pricingSnapshot: snapshot,
+              metadata: {
+                pricing: snapshot,
+                rateConfigurationId: null,
+                rateSnapshotPaise: member.amountPaise,
+              },
             },
           ],
           { session: session ?? undefined }
@@ -362,10 +608,22 @@ export async function generateBills(
               userId: member.userId,
               societyId: input.societyId,
               billId: bill[0]._id,
-              monthlyAmount: paiseToRupees(input.amountPaise),
-              pendingAmount: paiseToRupees(input.amountPaise),
+              flatId: member.flatId,
+              associationId: member.associationId,
+              billingPeriod: input.billingPeriod,
+              monthlyAmount: paiseToRupees(member.amountPaise),
+              pendingAmount: paiseToRupees(member.amountPaise),
               dueDate: input.dueDate,
               status: "pending",
+              rateConfigurationId: null,
+              rateSnapshotPaise: member.amountPaise,
+              pricingPlanId: member.pricing?.planId ?? null,
+              pricingVersionId: member.pricing?.versionId ?? null,
+              pricingVersion: member.pricing?.versionNumber ?? null,
+              pricingCalculatedAt: member.pricing
+                ? new Date(member.pricing.calculation.calculationDate)
+                : null,
+              pricingSnapshot: snapshot,
             },
           ],
           { session: session ?? undefined }
@@ -398,9 +656,17 @@ export async function generateBills(
           entityId: input.billingPeriod,
           after: {
             count: created.length,
-            totalAmountPaise: created.length * input.amountPaise,
+            totalAmountPaise: created.reduce(
+              (sum, bill) => sum + Number(bill.principalPaise ?? 0),
+              0
+            ),
             billingPeriod: input.billingPeriod,
             financialYear,
+            usesPricing: pricingEnabled,
+            pricingPlanId: pricingPlan ? String(pricingPlan._id) : null,
+            pricingVersion:
+              planned.find((member) => member.pricing)?.pricing?.versionNumber ?? null,
+            skippedCount: skipped.length,
           },
           requestId: input.requestId,
         },
@@ -412,10 +678,13 @@ export async function generateBills(
       ok: true,
       preview: false,
       billingPeriod: input.billingPeriod,
-      eligible,
+      eligible: planned.map(toEligible),
       created,
       skipped,
-      totalAmountPaise: created.length * input.amountPaise,
+      totalAmountPaise: created.reduce(
+        (sum, bill) => sum + Number(bill.principalPaise ?? 0),
+        0
+      ),
       replayed: false,
     };
   });

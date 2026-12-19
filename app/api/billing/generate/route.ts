@@ -51,13 +51,19 @@ export async function POST(request: NextRequest) {
       societyId: context.societyId,
       societySlug: context.society.slug,
       billingPeriod: parsed.data.billingPeriod,
-      amountPaise: rupeesToPaise(parsed.data.amount),
+      amountPaise:
+        parsed.data.amount !== undefined
+          ? rupeesToPaise(parsed.data.amount)
+          : 0,
       dueDate,
       creatorId: context.auth.userId,
       userIds: parsed.data.userIds ?? parsed.data.memberIds,
       preview: parsed.data.preview,
       reason: parsed.data.reason,
       societyLevel: parsed.data.societyLevel,
+      pricingPlanId: parsed.data.pricingPlanId,
+      usePricing: parsed.data.usePricing,
+      pricingDate: parsed.data.pricingDate ? new Date(parsed.data.pricingDate) : undefined,
       requestId: getRequestId(request),
     };
 
@@ -78,6 +84,8 @@ export async function POST(request: NextRequest) {
           userIds: input.userIds ? [...input.userIds].sort() : [],
           preview: input.preview,
           societyLevel: input.societyLevel,
+          pricingPlanId: input.pricingPlanId ?? null,
+          usePricing: input.usePricing ?? null,
         },
         treatResultAsFailure: (result) => !result.ok,
       },

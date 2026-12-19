@@ -51,6 +51,7 @@ const ADMIN_NAVIGATION = [
   { name: "Buildings, wings & flats", href: "/society-management?tab=structure", icon: Building2 },
   { name: "Assignment requests", href: "/society-management?tab=requests", icon: ClipboardList },
   { name: "Maintenance rates & bills", href: "/society-management?tab=rates", icon: Percent },
+  { name: "Pricing Rules", href: "/admin/maintenance/pricing", icon: Percent },
   { name: "Payment settings", href: "/payment-settings", icon: ClipboardList },
   { name: "Payment approvals", href: "/payment-requests", icon: ClipboardList },
   { name: "Role applications", href: "/role-applications", icon: UserPlus },
@@ -65,10 +66,10 @@ function committeeNavigation(role?: MembershipRole | null) {
     return ADMIN_NAVIGATION.filter((item) => ["Committee workspace", "Reports & Charts"].includes(item.name));
   }
   if (role === "accountant") {
-    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts"].includes(item.name));
+    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Pricing Rules"].includes(item.name));
   }
   if (role === "treasurer") {
-    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Security & Watchmen"].includes(item.name));
+    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Security & Watchmen", "Pricing Rules"].includes(item.name));
   }
   if (role === "secretary") {
     return ADMIN_NAVIGATION.filter((item) => !["Transfer admin", "Payment approvals"].includes(item.name));

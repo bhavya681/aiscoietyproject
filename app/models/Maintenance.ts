@@ -22,6 +22,19 @@ const MaintenanceSchema = new mongoose.Schema(
     billingPeriod: { type: String, trim: true, default: "" },
     rateConfigurationId: { type: mongoose.Schema.Types.ObjectId, ref: "MaintenanceConfiguration", default: null },
     rateSnapshotPaise: { type: Number, min: 0, default: null },
+    pricingPlanId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MaintenancePricingPlan",
+      default: null,
+    },
+    pricingVersionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "MaintenancePricingPlanVersion",
+      default: null,
+    },
+    pricingVersion: { type: Number, default: null, min: 1 },
+    pricingCalculatedAt: { type: Date, default: null },
+    pricingSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
 
     billId: {
       type: mongoose.Schema.Types.ObjectId,
