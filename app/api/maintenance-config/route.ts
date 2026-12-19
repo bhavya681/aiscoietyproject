@@ -23,6 +23,21 @@ export async function POST(request: NextRequest) {
   let amountPaise: number; try { amountPaise = typeof body.amountPaise === "number" ? body.amountPaise : rupeesToPaise(body.amount as string | number); } catch { return apiError("Enter a valid non-negative amount.", 400); }
   if (!Number.isSafeInteger(amountPaise) || amountPaise < 0) return apiError("Amount must be a whole number of paise.", 400);
   const scope = body.scope as "society" | "building" | "wing" | "flat";
+  const calculationType = body.calculationType === "per_sqft" ? "per_sqft" : "fixed";
+  const areaBasis = body.areaBasis === "builtup" ? "builtup" : "carpet";
+  let parkingChargePerSlotPaise = 0;
+  try {
+    parkingChargePerSlotPaise = body.parkingChargePerSlotPaise !== undefined
+      ? Number(body.parkingChargePerSlotPaise)
+      : body.parkingChargePerSlot !== undefined
+        ? rupeesToPaise(body.parkingChargePerSlot as string | number)
+        : 0;
+  } catch {
+    return apiError("Enter a valid parking charge per slot.", 400);
+  }
+  const rentalSurchargePercent = body.rentalSurchargePercent === undefined ? 0 : Number(body.rentalSurchargePercent);
+  if (!Number.isSafeInteger(parkingChargePerSlotPaise) || parkingChargePerSlotPaise < 0) return apiError("Parking charge per slot must be a valid non-negative amount.", 400);
+  if (!Number.isFinite(rentalSurchargePercent) || rentalSurchargePercent < 0 || rentalSurchargePercent > 100) return apiError("Rental surcharge must be between 0 and 100 percent.", 400);
   const scopeId = scope === "society" ? null : body.scopeId;
   if (scope !== "society" && !validId(scopeId)) return apiError("A valid scope id is required.", 400);
   if (scope === "building" && !(await Building.exists({ _id: scopeId, societyId: gate.context.societyId }))) return apiError("Building not found.", 404);
@@ -30,7 +45,7 @@ export async function POST(request: NextRequest) {
   if (scope === "flat" && !(await Flat.exists({ _id: scopeId, societyId: gate.context.societyId }))) return apiError("Flat not found.", 404);
   const effectiveFrom = typeof body.effectiveFrom === "string" ? new Date(body.effectiveFrom) : new Date();
   if (Number.isNaN(effectiveFrom.getTime())) return apiError("Effective date is invalid.", 400);
-  const config = await MaintenanceConfiguration.create({ societyId: gate.context.societyId, scope, scopeId, bhkType: body.bhkType.trim(), amountPaise, effectiveFrom, configuredBy: gate.context.auth.userId });
+  const config = await MaintenanceConfiguration.create({ societyId: gate.context.societyId, scope, scopeId, bhkType: body.bhkType.trim(), calculationType, areaBasis, parkingChargePerSlotPaise, rentalSurchargePercent, amountPaise, effectiveFrom, configuredBy: gate.context.auth.userId });
   await writeAuditLog({ societyId: gate.context.societyId, actorId: gate.context.auth.userId, action: "maintenance_configuration.created", entityType: "MaintenanceConfiguration", entityId: String(config._id), after: config.toObject() });
   return apiSuccess({ configuration: config }, "Maintenance configuration saved. Existing bills are unchanged.", 201);
 }

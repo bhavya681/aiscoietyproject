@@ -63,6 +63,12 @@ interface PopulatedMaintenance {
 interface MaintenanceResponse {
   maintenance: PopulatedMaintenance[];
 }
+interface PricingPlanOption {
+  _id: string;
+  name: string;
+  status: "draft" | "active" | "inactive";
+  currentVersionNumber?: number;
+}
 interface ProfileResponse {
   profile: { activeSociety: { role: MembershipRole } | null };
 }
@@ -225,6 +231,13 @@ export default function AdminPage() {
   const [creating, setCreating] = useState(false);
   const [allMaintenanceMembers, setAllMaintenanceMembers] = useState(true);
   const [selectedMaintenanceMemberIds, setSelectedMaintenanceMemberIds] = useState<string[]>([]);
+  const [useMaintenancePricing, setUseMaintenancePricing] = useState(true);
+  const [maintenancePricingPlanId, setMaintenancePricingPlanId] = useState("");
+  const [maintenancePricingPlans, setMaintenancePricingPlans] = useState<PricingPlanOption[]>([]);
+  const [maintenancePricingLoading, setMaintenancePricingLoading] = useState(true);
+
+  const activeMaintenancePricingPlans = maintenancePricingPlans.filter((plan) => plan.status === "active");
+  const maintenancePricingEnabled = useMaintenancePricing && activeMaintenancePricingPlans.length > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -265,6 +278,28 @@ export default function AdminPage() {
         if (!cancelled) setLoading(false);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
+  }, [access]);
+
+  useEffect(() => {
+    if (access !== "allowed") return;
+    let cancelled = false;
+    apiFetch<{ plans: PricingPlanOption[] }>("/admin/maintenance/pricing")
+      .then((data) => {
+        if (cancelled) return;
+        const plans = Array.isArray(data.plans) ? data.plans : [];
+        setMaintenancePricingPlans(plans);
+        const active = plans.find((plan) => plan.status === "active");
+        if (active) setMaintenancePricingPlanId(active._id);
+      })
+      .catch(() => {
+        if (!cancelled) setMaintenancePricingPlans([]);
+      })
+      .finally(() => {
+        if (!cancelled) setMaintenancePricingLoading(false);
+      });
     return () => {
       cancelled = true;
     };
@@ -371,12 +406,29 @@ export default function AdminPage() {
       setCreating(false);
       return;
     }
+    if (useMaintenancePricing && activeMaintenancePricingPlans.length === 0) {
+      setError("Create and activate a pricing plan first, or switch to manual amount.");
+      setCreating(false);
+      return;
+    }
     try {
-      await apiFetch("/admin/maintenance", {
+      const result = await apiFetch<{ count: number; skipped?: Array<{ reason: string }> }>("/admin/maintenance", {
         method: "POST",
-        body: { memberIds, amount: Number(amount), dueDate },
+        body: {
+          memberIds,
+          ...(maintenancePricingEnabled ? {} : { amount: Number(amount) }),
+          dueDate,
+          usePricing: maintenancePricingEnabled,
+          pricingPlanId: maintenancePricingEnabled ? maintenancePricingPlanId : undefined,
+          pricingDate: maintenancePricingEnabled ? `${dueDate}T00:00:00.000Z` : undefined,
+        },
       });
-      setNotice(`Maintenance record created for ${memberIds.length} member${memberIds.length === 1 ? "" : "s"}.`);
+      const skippedCount = result.skipped?.length ?? 0;
+      setNotice(
+        `Maintenance record${result.count === 1 ? "" : "s"} created for ${result.count} member${result.count === 1 ? "" : "s"}.${
+          skippedCount ? ` ${skippedCount} member${skippedCount === 1 ? " was" : "s were"} skipped because pricing could not be applied.` : ""
+        }`
+      );
       setAmount("");
       setDueDate("");
       await refresh();
@@ -563,10 +615,31 @@ export default function AdminPage() {
                     {!allMaintenanceMembers && members.length === 0 && <p className="text-muted-foreground">No active members.</p>}
                   </div>
                 </div>
-                <label className="block"><span className="mb-1.5 block text-xs font-medium text-foreground">Amount (₹)</span><input type="number" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} required className={INPUT_CLASS} /></label>
+                <div className="block">
+                  <span className="mb-1.5 block text-xs font-medium text-foreground">Amount (₹)</span>
+                  <input type="number" min={1} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} required={!maintenancePricingEnabled} disabled={maintenancePricingEnabled} className={INPUT_CLASS} />
+                  {maintenancePricingEnabled && <span className="mt-1 block text-[10px] text-muted-foreground">Calculated per flat from pricing rules.</span>}
+                </div>
+                <div className="block">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="mb-1.5 block text-xs font-medium text-foreground">Pricing method</span>
+                    <Link href="/admin/maintenance/pricing" className="text-[11px] text-primary underline underline-offset-2">Manage rules</Link>
+                  </div>
+                  <label className="flex min-h-10 items-center gap-2 rounded-[10px] border border-input bg-card px-3 text-xs text-foreground">
+                    <input type="checkbox" checked={useMaintenancePricing} disabled={maintenancePricingLoading} onChange={(e) => setUseMaintenancePricing(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                    Use active flat-wise pricing
+                  </label>
+                  {useMaintenancePricing && activeMaintenancePricingPlans.length > 0 ? (
+                    <select value={maintenancePricingPlanId} onChange={(e) => setMaintenancePricingPlanId(e.target.value)} className={`mt-2 ${INPUT_CLASS}`} aria-label="Maintenance pricing plan">
+                      {activeMaintenancePricingPlans.map((plan) => <option key={plan._id} value={plan._id}>{plan.name} · v{plan.currentVersionNumber ?? 1}</option>)}
+                    </select>
+                  ) : useMaintenancePricing && !maintenancePricingLoading ? (
+                    <p className="mt-1 text-[10px] text-amber-600">No active plan. Create one or switch to manual amount.</p>
+                  ) : null}
+                </div>
                 <label className="block"><span className="mb-1.5 block text-xs font-medium text-foreground">Due date</span><input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required className={INPUT_CLASS} /></label>
               </div>
-              <div className="mt-5 flex justify-end"><button type="submit" disabled={creating || members.length === 0 || (!allMaintenanceMembers && selectedMaintenanceMemberIds.length === 0)} className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{creating ? "Creating..." : "Create record"}</button></div>
+              <div className="mt-5 flex justify-end"><button type="submit" disabled={creating || members.length === 0 || (!allMaintenanceMembers && selectedMaintenanceMemberIds.length === 0) || (useMaintenancePricing && activeMaintenancePricingPlans.length === 0) || (!maintenancePricingEnabled && (!amount || Number(amount) <= 0))} className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50">{creating ? "Creating..." : "Create record"}</button></div>
             </form>
 
             <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card">

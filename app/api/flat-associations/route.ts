@@ -13,7 +13,7 @@ export async function GET(request: NextRequest) {
   if (admin.ok) {
     const associations = await FlatMemberAssociation.find({ societyId: admin.context.societyId })
       .populate("userId", "name email phone")
-      .populate({ path: "flatId", select: "number bhkType status buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
+      .populate({ path: "flatId", select: "number bhkType status carpetArea builtupArea occupancyStatus parkingAvailable parkingSlots parkingType buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
       .sort({ createdAt: -1 }).lean();
     return apiSuccess({ associations }, "Flat association requests fetched.", 200);
   }
@@ -22,12 +22,12 @@ export async function GET(request: NextRequest) {
     const user = await getCurrentAuthenticatedUser(request);
     if (!user) return apiError(context.message, context.status);
     const associations = await FlatMemberAssociation.find({ userId: user.userId })
-      .populate({ path: "flatId", select: "number bhkType status buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
+      .populate({ path: "flatId", select: "number bhkType status carpetArea builtupArea occupancyStatus parkingAvailable parkingSlots parkingType buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
       .sort({ createdAt: -1 }).lean();
     return apiSuccess({ associations }, "Your flat association requests fetched.", 200);
   }
   const associations = await FlatMemberAssociation.find({ societyId: context.context.societyId, userId: context.context.auth.userId })
-    .populate({ path: "flatId", select: "number bhkType status buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
+    .populate({ path: "flatId", select: "number bhkType status carpetArea builtupArea occupancyStatus parkingAvailable parkingSlots parkingType buildingId wingId", populate: [{ path: "buildingId", select: "name" }, { path: "wingId", select: "name" }] })
     .sort({ createdAt: -1 }).lean();
   return apiSuccess({ associations }, "Your flat associations fetched.", 200);
 }

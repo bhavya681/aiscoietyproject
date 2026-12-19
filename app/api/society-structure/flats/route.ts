@@ -5,6 +5,8 @@ import { requireSocietyAdmin } from "@/app/lib/society";
 import { getWingInSociety } from "@/app/lib/hierarchy";
 import Flat from "@/app/models/Flat";
 import { writeAuditLog } from "@/app/lib/audit";
+import { rupeesToPaise } from "@/app/lib/money";
+import MaintenanceConfiguration from "@/app/models/MaintenanceConfiguration";
 
 const OCCUPANCY_STATUSES = ["owner_occupied", "rented", "vacant", "unknown"];
 const PARKING_TYPES = ["open", "covered", "stilt", "basement", "secured", "other"];
@@ -44,6 +46,25 @@ export async function POST(request: NextRequest) {
     typeof body.parkingType === "string" && PARKING_TYPES.includes(body.parkingType)
       ? body.parkingType
       : null;
+  const maintenance = body.maintenance && typeof body.maintenance === "object" ? body.maintenance as Record<string, unknown> : null;
+  let maintenanceTemplate: Record<string, unknown> | null = null;
+  if (maintenance && maintenance.enabled !== false) {
+    try {
+      const amountPaise = rupeesToPaise(maintenance.amount as string | number);
+      const parkingChargePerSlotPaise = maintenance.parkingChargePerSlot === undefined ? 0 : rupeesToPaise(maintenance.parkingChargePerSlot as string | number);
+      const rentalSurchargePercent = maintenance.rentalSurchargePercent === undefined ? 0 : Number(maintenance.rentalSurchargePercent);
+      if (amountPaise < 0 || parkingChargePerSlotPaise < 0 || !Number.isFinite(rentalSurchargePercent) || rentalSurchargePercent < 0 || rentalSurchargePercent > 100) return apiError("Enter valid maintenance amount, parking charge and rental surcharge.", 400);
+      maintenanceTemplate = {
+        calculationType: maintenance.calculationType === "per_sqft" ? "per_sqft" : "fixed",
+        areaBasis: maintenance.areaBasis === "builtup" ? "builtup" : "carpet",
+        amountPaise,
+        parkingChargePerSlotPaise,
+        rentalSurchargePercent,
+      };
+    } catch {
+      return apiError("Enter a valid maintenance amount or rate.", 400);
+    }
+  }
 
   try {
     const flat = await Flat.create({
@@ -63,6 +84,18 @@ export async function POST(request: NextRequest) {
       parkingType,
       status: typeof body.status === "string" ? body.status : "vacant",
     });
+
+    if (maintenanceTemplate) {
+      await MaintenanceConfiguration.create({
+        societyId: gate.context.societyId,
+        scope: "flat",
+        scopeId: flat._id,
+        bhkType: flat.bhkType,
+        ...maintenanceTemplate,
+        effectiveFrom: new Date(),
+        configuredBy: gate.context.auth.userId,
+      });
+    }
 
     await writeAuditLog({
       societyId: gate.context.societyId,

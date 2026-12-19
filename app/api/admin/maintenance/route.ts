@@ -4,6 +4,10 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
 import { billingPeriodFromDate } from "@/app/lib/billingRules";
 import { isPeriodLocked } from "@/app/lib/financialPeriodLocking";
+import { resolveMaintenanceConfiguration } from "@/app/lib/maintenanceConfiguration";
+import { resolvePricingForFlatDocument } from "@/app/lib/maintenancePricingService";
+import Flat from "@/app/models/Flat";
+import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 import Maintenance from "@/app/models/Maintenance";
 import Membership from "@/app/models/Membership";
 import { writeAuditLog } from "@/app/lib/audit";
@@ -71,7 +75,16 @@ export async function POST(request: NextRequest) {
       return apiError("Invalid request body.", 400);
     }
 
-    const { userId, memberIds, amount, dueDate, societyId: targetSocietyId } =
+    const {
+      userId,
+      memberIds,
+      amount,
+      dueDate,
+      societyId: targetSocietyId,
+      pricingPlanId,
+      usePricing,
+      pricingDate,
+    } =
       body as Record<string, unknown>;
 
     let societyId: string;
@@ -89,7 +102,12 @@ export async function POST(request: NextRequest) {
       societyId = scope.societyId!;
     }
 
-    if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) {
+    const pricingEnabled = usePricing === true || typeof pricingPlanId === "string";
+
+    if (
+      !pricingEnabled &&
+      (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0)
+    ) {
       return apiError("Amount must be a number greater than zero.", 400);
     }
 
@@ -98,6 +116,12 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedDueDate = new Date(dueDate);
+    const normalizedPricingDate =
+      typeof pricingDate === "string" ? new Date(pricingDate) : normalizedDueDate;
+
+    if (Number.isNaN(normalizedPricingDate.getTime())) {
+      return apiError("A valid pricingDate is required.", 400);
+    }
 
     const billingPeriod = billingPeriodFromDate(normalizedDueDate);
     const locked = await isPeriodLocked(societyId, billingPeriod);
@@ -140,7 +164,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const associations = pricingEnabled
+      ? await FlatMemberAssociation.find({
+          societyId,
+          userId: { $in: resolvedUserIds },
+          status: "approved",
+        })
+          .sort({ isPrimary: -1, createdAt: 1 })
+          .populate("flatId")
+          .lean()
+      : [];
+    const primaryByUser = new Map<string, any>();
+    for (const association of associations) {
+      const key = String(association.userId);
+      const current = primaryByUser.get(key);
+      if (!current || association.isPrimary) primaryByUser.set(key, association);
+    }
+
     const created: unknown[] = [];
+    const skipped: { userId: string; reason: string }[] = [];
 
     for (const membership of memberships) {
       const existing = await Maintenance.findOne({
@@ -153,13 +195,105 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
+      let flatDoc: any = null;
+      let associationId: string | null = null;
+      if (pricingEnabled) {
+        const association = primaryByUser.get(String(membership.userId));
+        associationId = association ? String(association._id) : null;
+        flatDoc = association?.flatId ?? null;
+
+        if (!flatDoc && (membership as any).flat) {
+          const matchingFlats = await Flat.find({
+            societyId,
+            number: (membership as any).flat,
+            active: { $ne: false },
+          }).lean();
+          if (matchingFlats.length === 1) flatDoc = matchingFlats[0];
+        }
+
+        if (!flatDoc || typeof flatDoc !== "object") {
+          skipped.push({
+            userId: String(membership.userId),
+            reason: "No approved flat assignment is available for pricing.",
+          });
+          continue;
+        }
+      }
+
+      let monthlyAmount = amount as number;
+      let pricingFields: Record<string, unknown> = {};
+      if (pricingEnabled) {
+        const flatConfiguration = await resolveMaintenanceConfiguration({
+          societyId,
+          flatId: String(flatDoc._id),
+          wingId: String(flatDoc.wingId),
+          buildingId: String(flatDoc.buildingId),
+          bhkType: String(flatDoc.bhkType),
+          carpetAreaSqft: flatDoc.carpetArea ?? null,
+          builtupAreaSqft: flatDoc.builtupArea ?? null,
+          parkingAvailable: Boolean(flatDoc.parkingAvailable),
+          parkingSlots: Number(flatDoc.parkingSlots ?? 0),
+          occupancyStatus: flatDoc.occupancyStatus,
+          onDate: normalizedPricingDate,
+        });
+
+        if (flatConfiguration?.scope === "flat") {
+          monthlyAmount = flatConfiguration.amountPaise / 100;
+          if (!Number.isSafeInteger(flatConfiguration.amountPaise) || flatConfiguration.amountPaise <= 0) {
+            skipped.push({ userId: String(membership.userId), reason: "The flat maintenance rate needs a valid amount and area." });
+            continue;
+          }
+          pricingFields = {
+            flatId: flatDoc._id,
+            associationId,
+            rateConfigurationId: flatConfiguration._id,
+            rateSnapshotPaise: flatConfiguration.amountPaise,
+          };
+        } else {
+          const resolution = await resolvePricingForFlatDocument(
+            societyId,
+            flatDoc,
+            normalizedPricingDate,
+            typeof pricingPlanId === "string" ? pricingPlanId : undefined
+          );
+          if (!resolution) {
+            skipped.push({ userId: String(membership.userId), reason: "No active pricing plan covers this flat and date." });
+            continue;
+          }
+          if (resolution.calculation.status === "no_match") {
+            skipped.push({ userId: String(membership.userId), reason: `No pricing rule matched Flat ${flatDoc.number}; review the pricing rules.` });
+            continue;
+          }
+          monthlyAmount = resolution.calculation.totalPaise / 100;
+          pricingFields = {
+            flatId: flatDoc._id,
+            associationId,
+            rateSnapshotPaise: resolution.calculation.totalPaise,
+            pricingPlanId: resolution.planId,
+            pricingVersionId: resolution.versionId,
+            pricingVersion: resolution.versionNumber,
+            pricingCalculatedAt: new Date(resolution.calculation.calculationDate),
+            pricingSnapshot: {
+              planId: resolution.planId,
+              planName: resolution.planName,
+              versionId: resolution.versionId,
+              version: resolution.versionNumber,
+              calculation: resolution.calculation,
+              config: resolution.config,
+            },
+          };
+        }
+      }
+
       const row = await Maintenance.create({
         userId: membership.userId,
         societyId,
-        monthlyAmount: amount,
-        pendingAmount: amount,
+        billingPeriod,
+        monthlyAmount,
+        pendingAmount: monthlyAmount,
         dueDate: normalizedDueDate,
         status: "pending",
+        ...pricingFields,
       });
 
       created.push(row);
@@ -167,15 +301,23 @@ export async function POST(request: NextRequest) {
 
     await writeAuditLog({
       societyId,
-      actorId: "000000000000000000000000",
+      actorId: scope.actorId,
       action: "maintenance.created",
       entityType: "Maintenance",
       entityId: String((created[0] as { _id: unknown })?._id ?? ""),
-      after: { count: created.length, amount, dueDate, societyId },
+      after: {
+        count: created.length,
+        amount: pricingEnabled ? null : amount,
+        dueDate,
+        societyId,
+        pricingEnabled,
+        pricingPlanId: typeof pricingPlanId === "string" ? pricingPlanId : null,
+        skippedCount: skipped.length,
+      },
     });
 
     return apiSuccess(
-      { maintenance: created, count: created.length, scope, societyId },
+      { maintenance: created, count: created.length, skipped, scope, societyId },
       `Maintenance record${created.length === 1 ? "" : "s"} created successfully.`,
       201
     );

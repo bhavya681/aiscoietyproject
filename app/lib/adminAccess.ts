@@ -28,7 +28,7 @@ export async function resolveAdminScope(
   request: NextRequest,
   options: { preferPlatform?: boolean } = {}
 ): Promise<
-  | { ok: true; scope: AdminScope; societyId: string | null; platformAdmin: boolean }
+  | { ok: true; scope: AdminScope; societyId: string | null; platformAdmin: boolean; actorId: string }
   | { ok: false; response: ReturnType<typeof apiError> }
 > {
   if (options.preferPlatform) {
@@ -40,6 +40,7 @@ export async function resolveAdminScope(
         scope: "platform",
         societyId: null,
         platformAdmin: true,
+        actorId: platform.context.auth.userId,
       };
     }
   }
@@ -52,6 +53,7 @@ export async function resolveAdminScope(
       scope: "society",
       societyId: society.context.societyId,
       platformAdmin: false,
+        actorId: society.context.auth.userId,
     };
   }
 
@@ -64,6 +66,7 @@ export async function resolveAdminScope(
         scope: "platform",
         societyId: null,
         platformAdmin: true,
+        actorId: platform.context.auth.userId,
       };
     }
   }

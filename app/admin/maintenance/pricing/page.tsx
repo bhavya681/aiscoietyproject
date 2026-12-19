@@ -543,7 +543,7 @@ export default function PricingRulesPage() {
 
   const refreshPlans = useCallback(async () => {
     try {
-      const data = await apiFetch<{ plans: PlanSummary[] }>("/api/admin/maintenance/pricing");
+      const data = await apiFetch<{ plans: PlanSummary[] }>("/admin/maintenance/pricing");
       setPlans(data.plans ?? []);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Could not load pricing plans.");
@@ -552,7 +552,7 @@ export default function PricingRulesPage() {
 
   const loadHierarchy = useCallback(async () => {
     try {
-      const data = await apiFetch<{ hierarchy: any[] }>("/api/society-structure");
+      const data = await apiFetch<{ hierarchy: any[] }>("/society-structure");
       const buildings: Array<{ _id: string; name: string }> = [];
       const wings: Array<{ _id: string; name: string; buildingId: string }> = [];
       for (const building of data.hierarchy ?? []) {
@@ -580,7 +580,7 @@ export default function PricingRulesPage() {
       setPreview(null);
       setMatched(null);
       try {
-        const data = await apiFetch<PlanDetail>(`/api/admin/maintenance/pricing/${planId}`);
+      const data = await apiFetch<PlanDetail>(`/admin/maintenance/pricing/${planId}`);
         setDetail(data);
         setMode("edit");
         const source = data.draftVersion ?? data.activeVersion ?? data.currentVersion;
@@ -610,7 +610,7 @@ export default function PricingRulesPage() {
       setActionError("");
       setNotice("");
       try {
-        const data = await apiFetch<PlanDetail>(`/api/admin/maintenance/pricing/${planId}`);
+      const data = await apiFetch<PlanDetail>(`/admin/maintenance/pricing/${planId}`);
         setDetail(data);
         setMode("edit");
         const source = data.draftVersion ?? data.activeVersion ?? data.currentVersion;
@@ -628,7 +628,7 @@ export default function PricingRulesPage() {
         }
         const versionId = data.draftVersion?._id ?? data.activeVersion?._id ?? data.currentVersion?._id;
         const previewData = await apiFetch<{ preview: Preview | null }>(
-          `/api/admin/maintenance/pricing/${planId}/preview`,
+          `/admin/maintenance/pricing/${planId}/preview`,
           { method: "POST", body: versionId ? { versionId, includeFlats: true } : { includeFlats: true } }
         );
         setPreview(previewData.preview);
@@ -697,7 +697,7 @@ export default function PricingRulesPage() {
       const version = buildVersion();
       if (!version) return;
       if (mode === "new") {
-        const data = await apiFetch<{ plan: PlanDetail }>("/api/admin/maintenance/pricing", {
+      const data = await apiFetch<{ plan: PlanDetail }>("/admin/maintenance/pricing", {
           method: "POST",
           body: {
             name: form.name,
@@ -725,7 +725,7 @@ export default function PricingRulesPage() {
         setNotice("Pricing plan created as a draft. Review and activate it when ready.");
       } else if (detail) {
         const data = await apiFetch<{ plan: PlanDetail }>(
-          `/api/admin/maintenance/pricing/${detail.plan._id}`,
+        `/admin/maintenance/pricing/${detail.plan._id}`,
           { method: "PATCH", body: { ...form, version } }
         );
         setDetail(data.plan);
@@ -760,7 +760,7 @@ export default function PricingRulesPage() {
     try {
       const versionId = detail.draftVersion?._id ?? detail.currentVersion?._id;
       const data = await apiFetch<{ plan: PlanDetail }>(
-        `/api/admin/maintenance/pricing/${detail.plan._id}/activate`,
+        `/admin/maintenance/pricing/${detail.plan._id}/activate`,
         { method: "POST", body: versionId ? { versionId } : {} }
       );
       setDetail(data.plan);
@@ -792,7 +792,7 @@ export default function PricingRulesPage() {
     setActionError("");
     try {
       const data = await apiFetch<{ plan: PlanDetail }>(
-        `/api/admin/maintenance/pricing/${detail.plan._id}/deactivate`,
+        `/admin/maintenance/pricing/${detail.plan._id}/deactivate`,
         { method: "POST" }
       );
       setDetail(data.plan);
@@ -816,7 +816,7 @@ export default function PricingRulesPage() {
         plan: PlanDetail["plan"];
         version: { _id: string; version: number } | null;
         preview: Preview | null;
-      }>(`/api/admin/maintenance/pricing/${detail.plan._id}/preview`, {
+      }>(`/admin/maintenance/pricing/${detail.plan._id}/preview`, {
         method: "POST",
         body: versionId ? { versionId, includeFlats: true } : { includeFlats: true },
       });
@@ -841,7 +841,7 @@ export default function PricingRulesPage() {
       const data = await apiFetch<{
         flats: PreviewFlat[];
         summary: { totalFlats: number; matchedFlats: number; noMatchFlats: number; multipleMatchFlats: number } | null;
-      }>(`/api/admin/maintenance/pricing/${detail.plan._id}/matched-flats?${query.toString()}`);
+      }>(`/admin/maintenance/pricing/${detail.plan._id}/matched-flats?${query.toString()}`);
       setMatched(data.flats);
       setMatchedRuleId(ruleId);
     } catch (error) {
@@ -854,7 +854,7 @@ export default function PricingRulesPage() {
   const updateOccupancy = async (flatId: string, occupancyStatus: string) => {
     setActionError("");
     try {
-      await apiFetch(`/api/society-structure/flats/${flatId}`, {
+      await apiFetch(`/society-structure/flats/${flatId}`, {
         method: "PATCH",
         body: { occupancyStatus },
       });
@@ -870,7 +870,7 @@ export default function PricingRulesPage() {
     if (!window.confirm("Delete this pricing plan? Plans used by bills cannot be deleted.")) return;
     setActionError("");
     try {
-      await apiFetch(`/api/admin/maintenance/pricing/${planId}`, { method: "DELETE" });
+      await apiFetch(`/admin/maintenance/pricing/${planId}`, { method: "DELETE" });
       setDetail(null);
       setForm(null);
       setPreview(null);

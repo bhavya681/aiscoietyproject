@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AppShell from "@/app/components/layout/AppShell";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
@@ -8,7 +9,18 @@ import { PageSkeleton } from "@/app/components/ui/LoadingSkeleton";
 import StructureSetupPanel from "@/app/components/society/StructureSetupPanel";
 import { apiFetch } from "@/app/lib/api";
 
-type Flat = { _id: string; number: string; bhkType: string; status: string };
+type Flat = {
+  _id: string;
+  number: string;
+  bhkType: string;
+  status: string;
+  carpetArea?: number | null;
+  builtupArea?: number | null;
+  occupancyStatus?: string;
+  parkingAvailable?: boolean;
+  parkingSlots?: number;
+  parkingType?: string | null;
+};
 type Wing = { _id: string; name: string; flats: Flat[] };
 type Building = { _id: string; name: string; active: boolean; wings: Wing[] };
 type Association = {
@@ -17,10 +29,10 @@ type Association = {
   relationship: string;
   userId: { name: string; email: string } | string;
   flatId:
-    | { number: string; bhkType?: string; buildingId?: { name: string }; wingId?: { name: string } }
+    | { _id: string; number: string; bhkType?: string; carpetArea?: number | null; builtupArea?: number | null; occupancyStatus?: string; parkingAvailable?: boolean; parkingSlots?: number; parkingType?: string | null; buildingId?: { name: string }; wingId?: { name: string } }
     | string;
 };
-type Rate = { scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; effectiveFrom: string };
+type Rate = { scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; calculationType?: "fixed" | "per_sqft"; areaBasis?: "carpet" | "builtup"; parkingChargePerSlotPaise?: number; rentalSurchargePercent?: number; effectiveFrom: string };
 
 const input =
   "h-10 w-full rounded-[10px] border border-input bg-card px-3 text-sm outline-none focus:border-primary";
@@ -114,6 +126,18 @@ export default function SocietyManagementPage() {
   const [flatNumbers, setFlatNumbers] = useState("");
   const [bhkPreset, setBhkPreset] = useState<string>("2 BHK");
   const [customBhk, setCustomBhk] = useState("");
+  const [flatCarpetArea, setFlatCarpetArea] = useState("");
+  const [flatBuiltupArea, setFlatBuiltupArea] = useState("");
+  const [flatOccupancy, setFlatOccupancy] = useState("unknown");
+  const [flatParkingAvailable, setFlatParkingAvailable] = useState(false);
+  const [flatParkingSlots, setFlatParkingSlots] = useState("0");
+  const [flatParkingType, setFlatParkingType] = useState("open");
+  const [flatMaintenanceEnabled, setFlatMaintenanceEnabled] = useState(false);
+  const [flatMaintenanceType, setFlatMaintenanceType] = useState<"fixed" | "per_sqft">("fixed");
+  const [flatMaintenanceAreaBasis, setFlatMaintenanceAreaBasis] = useState<"carpet" | "builtup">("carpet");
+  const [flatMaintenanceAmount, setFlatMaintenanceAmount] = useState("");
+  const [flatMaintenanceParkingCharge, setFlatMaintenanceParkingCharge] = useState("");
+  const [flatMaintenanceRentalPercent, setFlatMaintenanceRentalPercent] = useState("10");
 
   const [rates, setRates] = useState<Rate[]>([]);
   const [rateInputs, setRateInputs] = useState<Record<string, string>>({});
@@ -121,23 +145,34 @@ export default function SocietyManagementPage() {
   const [rateBhkPreset, setRateBhkPreset] = useState<string>("2 BHK");
   const [rateCustomBhk, setRateCustomBhk] = useState("");
   const [rateAmount, setRateAmount] = useState("");
+  const [flatRateEditor, setFlatRateEditor] = useState<Flat | null>(null);
+  const [flatRateAmount, setFlatRateAmount] = useState("");
+  const [flatRateType, setFlatRateType] = useState<"fixed" | "per_sqft">("fixed");
+  const [flatRateAreaBasis, setFlatRateAreaBasis] = useState<"carpet" | "builtup">("carpet");
+  const [flatRateParkingCharge, setFlatRateParkingCharge] = useState("");
+  const [flatRateRentalPercent, setFlatRateRentalPercent] = useState("10");
+  const [savingFlatRate, setSavingFlatRate] = useState(false);
   const [sendPeriod, setSendPeriod] = useState(() => new Date().toISOString().slice(0, 7));
   const [sendDueDate, setSendDueDate] = useState(() => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const [sendingBills, setSendingBills] = useState(false);
+  const [maintenancePricingMode, setMaintenancePricingMode] = useState<"rules" | "bhk">("rules");
+  const [hasActivePricingPlan, setHasActivePricingPlan] = useState(false);
   const [toUserId, setToUserId] = useState("");
 
   async function load() {
     try {
-      const [structure, association, memberData, config] = await Promise.all([
+      const [structure, association, memberData, config, pricing] = await Promise.all([
         apiFetch<{ hierarchy: Building[] }>("/society-structure"),
         apiFetch<{ associations: Association[] }>("/flat-associations"),
         apiFetch<{ members: Array<{ _id: string; name: string; email: string; role: string }> }>("/societies/members"),
         apiFetch<{ configurations: Rate[] }>("/maintenance-config"),
+        apiFetch<{ plans: Array<{ status: string }> }>("/admin/maintenance/pricing").catch(() => ({ plans: [] })),
       ]);
       setHierarchy(structure.hierarchy);
       setRequests(association.associations);
       setMembers(memberData.members);
       setRates(config.configurations);
+      setHasActivePricingPlan(pricing.plans.some((plan) => plan.status === "active"));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load society management.");
     } finally {
@@ -236,12 +271,70 @@ export default function SocietyManagementPage() {
 
   async function addFlats() {
     if (!selectedWing || parsedFlatNumbers.length === 0 || !effectiveBhk || hasDuplicateFlatNumbers) return;
-    const flats = parsedFlatNumbers.map((number) => ({ number, bhkType: effectiveBhk }));
+    const carpetArea = flatCarpetArea.trim() ? Number(flatCarpetArea) : null;
+    const builtupArea = flatBuiltupArea.trim() ? Number(flatBuiltupArea) : null;
+    if (carpetArea !== null && (!Number.isFinite(carpetArea) || carpetArea < 0)) {
+      setError("Enter a valid carpet area or leave it empty.");
+      return;
+    }
+    if (builtupArea !== null && (!Number.isFinite(builtupArea) || builtupArea < 0)) {
+      setError("Enter a valid built-up area or leave it empty.");
+      return;
+    }
+    if (flatMaintenanceEnabled) {
+      if (!flatMaintenanceAmount || Number(flatMaintenanceAmount) < 0) {
+        setError("Enter a valid maintenance amount or per-square-foot rate.");
+        return;
+      }
+      const selectedArea = flatMaintenanceAreaBasis === "builtup" ? builtupArea : carpetArea;
+      if (flatMaintenanceType === "per_sqft" && selectedArea === null) {
+        setError(`Enter the ${flatMaintenanceAreaBasis} area before using per-square-foot maintenance.`);
+        return;
+      }
+      if (Number(flatMaintenanceRentalPercent) < 0 || Number(flatMaintenanceRentalPercent) > 100) {
+        setError("Rental surcharge must be between 0 and 100%.");
+        return;
+      }
+    }
+    const flats = parsedFlatNumbers.map((number) => ({
+      number,
+      bhkType: effectiveBhk,
+      carpetArea,
+      builtupArea,
+      occupancyStatus: flatOccupancy,
+      parkingAvailable: flatParkingAvailable,
+      parkingSlots: flatParkingAvailable ? Math.max(0, Number(flatParkingSlots) || 0) : 0,
+      parkingType: flatParkingAvailable ? flatParkingType : null,
+    }));
+    const maintenance = flatMaintenanceEnabled
+      ? {
+          enabled: true,
+          calculationType: flatMaintenanceType,
+          areaBasis: flatMaintenanceAreaBasis,
+          amount: Number(flatMaintenanceAmount),
+          parkingChargePerSlot: Number(flatMaintenanceParkingCharge || 0),
+          rentalSurchargePercent: Number(flatMaintenanceRentalPercent || 0),
+        }
+      : undefined;
     const result = await act(
-      () => apiFetch(`/society-structure/wings/${selectedWing}/flats`, { method: "POST", body: { flats } }),
+      () => apiFetch(`/society-structure/wings/${selectedWing}/flats`, { method: "POST", body: { flats, maintenance } }),
       "Flat(s) added.",
     );
-    if (result !== undefined) setFlatNumbers("");
+    if (result !== undefined) {
+      setFlatNumbers("");
+      setFlatCarpetArea("");
+      setFlatBuiltupArea("");
+      setFlatOccupancy("unknown");
+      setFlatParkingAvailable(false);
+      setFlatParkingSlots("0");
+      setFlatParkingType("open");
+      setFlatMaintenanceEnabled(false);
+      setFlatMaintenanceType("fixed");
+      setFlatMaintenanceAreaBasis("carpet");
+      setFlatMaintenanceAmount("");
+      setFlatMaintenanceParkingCharge("");
+      setFlatMaintenanceRentalPercent("10");
+    }
   }
 
   function transfer() {
@@ -264,6 +357,62 @@ export default function SocietyManagementPage() {
         }),
       "Maintenance rate saved.",
     ).then(() => setRateAmount(""));
+  }
+
+  function openFlatRateEditor(flat: Flat) {
+    const current = rates.find((rate) => rate.scope === "flat" && rate.scopeId === flat._id);
+    setFlatRateEditor(flat);
+    setFlatRateAmount(current ? String(current.amountPaise / 100) : "");
+    setFlatRateType(current?.calculationType ?? "fixed");
+    setFlatRateAreaBasis(current?.areaBasis ?? "carpet");
+    setFlatRateParkingCharge(current?.parkingChargePerSlotPaise != null ? String(current.parkingChargePerSlotPaise / 100) : "");
+    setFlatRateRentalPercent(current?.rentalSurchargePercent != null ? String(current.rentalSurchargePercent) : "10");
+    setError("");
+    setNotice("");
+  }
+
+  async function saveFlatRate() {
+    if (!flatRateEditor || !flatRateAmount || Number(flatRateAmount) < 0) {
+      setError("Enter a valid maintenance amount or rate.");
+      return;
+    }
+    if (flatRateType === "per_sqft") {
+      const area = flatRateAreaBasis === "builtup" ? flatRateEditor.builtupArea : flatRateEditor.carpetArea;
+      if (area == null) {
+        setError(`Add the ${flatRateAreaBasis} area for Flat ${flatRateEditor.number} before saving a per-square-foot rate.`);
+        return;
+      }
+    }
+    if (Number(flatRateRentalPercent) < 0 || Number(flatRateRentalPercent) > 100 || Number(flatRateParkingCharge || 0) < 0) {
+      setError("Enter valid parking and rental surcharge values.");
+      return;
+    }
+    setSavingFlatRate(true);
+    setError("");
+    setNotice("");
+    try {
+      await apiFetch("/maintenance-config", {
+        method: "POST",
+        body: {
+          scope: "flat",
+          scopeId: flatRateEditor._id,
+          bhkType: flatRateEditor.bhkType,
+          amount: Number(flatRateAmount),
+          calculationType: flatRateType,
+          areaBasis: flatRateAreaBasis,
+          parkingChargePerSlot: Number(flatRateParkingCharge || 0),
+          rentalSurchargePercent: Number(flatRateRentalPercent || 0),
+          effectiveFrom: new Date().toISOString(),
+        },
+      });
+      setNotice(`Maintenance saved for Flat ${flatRateEditor.number}.`);
+      setFlatRateEditor(null);
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save flat maintenance.");
+    } finally {
+      setSavingFlatRate(false);
+    }
   }
 
   // Latest society-level rate configured for a BHK type (rates arrive sorted
@@ -313,6 +462,10 @@ export default function SocietyManagementPage() {
       setError("Choose a due date for these bills.");
       return;
     }
+    if (maintenancePricingMode === "rules" && !hasActivePricingPlan) {
+      setError("Create and activate a pricing plan before using area/rule-based maintenance.");
+      return;
+    }
     if (
       !window.confirm(
         `Send ${sendPeriod} maintenance bills to all approved flats at their BHK rates (1 RK / 1 BHK / 2 BHK…)? Each resident will be notified.`,
@@ -325,7 +478,12 @@ export default function SocietyManagementPage() {
     try {
       const result = await apiFetch<{ created: unknown[]; skipped: string[] }>("/billing/generate-flats", {
         method: "POST",
-        body: { billingPeriod: sendPeriod, dueDate: sendDueDate, reason: `Maintenance for ${sendPeriod}` },
+        body: {
+          billingPeriod: sendPeriod,
+          dueDate: sendDueDate,
+          reason: `Maintenance for ${sendPeriod}`,
+          usePricing: maintenancePricingMode === "rules",
+        },
       });
       const createdCount = result.created?.length ?? 0;
       const skipped = result.skipped ?? [];
@@ -565,6 +723,100 @@ export default function SocietyManagementPage() {
                     <BhkPicker preset={bhkPreset} onPreset={setBhkPreset} custom={customBhk} onCustom={setCustomBhk} />
                   </div>
 
+                  <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-3">
+                    <div className="mb-2">
+                      <p className="text-xs font-semibold text-foreground">Flat details for maintenance pricing</p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">
+                        These values are used by area, parking and occupancy-based rules. Bulk-created flats receive the same values.
+                      </p>
+                      <Link href="/admin/maintenance/pricing" className="mt-1 inline-flex text-[11px] font-medium text-primary underline underline-offset-2">
+                        Need different rates for small/large areas, parking or rented flats? Configure pricing rules
+                      </Link>
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <label className="block text-xs font-medium text-foreground">
+                        Carpet area (sq ft)
+                        <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatCarpetArea} onChange={(event) => setFlatCarpetArea(event.target.value)} placeholder="Optional" />
+                      </label>
+                      <label className="block text-xs font-medium text-foreground">
+                        Built-up area (sq ft)
+                        <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatBuiltupArea} onChange={(event) => setFlatBuiltupArea(event.target.value)} placeholder="Optional" />
+                      </label>
+                      <label className="block text-xs font-medium text-foreground">
+                        Occupancy
+                        <select className={`${input} mt-1`} value={flatOccupancy} onChange={(event) => setFlatOccupancy(event.target.value)}>
+                          <option value="unknown">Not specified</option>
+                          <option value="owner_occupied">Owner occupied</option>
+                          <option value="rented">Rented</option>
+                          <option value="vacant">Vacant</option>
+                        </select>
+                      </label>
+                      <label className="flex h-10 items-center gap-2 self-end rounded-[10px] border border-input bg-card px-3 text-xs font-medium text-foreground">
+                        <input type="checkbox" checked={flatParkingAvailable} onChange={(event) => setFlatParkingAvailable(event.target.checked)} className="h-3.5 w-3.5 accent-primary" />
+                        Parking available
+                      </label>
+                    </div>
+                    {flatParkingAvailable && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        <label className="block text-xs font-medium text-foreground">
+                          Parking slots
+                          <input className={`${input} mt-1`} type="number" min="1" step="1" value={flatParkingSlots} onChange={(event) => setFlatParkingSlots(event.target.value)} />
+                        </label>
+                        <label className="block text-xs font-medium text-foreground">
+                          Parking type
+                          <select className={`${input} mt-1`} value={flatParkingType} onChange={(event) => setFlatParkingType(event.target.value)}>
+                            <option value="open">Open</option>
+                            <option value="covered">Covered</option>
+                            <option value="stilt">Stilt</option>
+                            <option value="basement">Basement</option>
+                            <option value="secured">Secured</option>
+                            <option value="other">Other</option>
+                          </select>
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4 rounded-xl border border-primary/25 bg-primary/[0.04] p-3">
+                    <label className="flex items-start gap-2 text-xs font-semibold text-foreground">
+                      <input type="checkbox" checked={flatMaintenanceEnabled} onChange={(event) => setFlatMaintenanceEnabled(event.target.checked)} className="mt-0.5 h-3.5 w-3.5 accent-primary" />
+                      Add maintenance settings for these flats now
+                    </label>
+                    <p className="mt-1 pl-5 text-[11px] text-muted-foreground">The same maintenance setup will be saved for every flat number entered above. You can edit a single flat later.</p>
+                    {flatMaintenanceEnabled && (
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <label className="block text-xs font-medium text-foreground">
+                          Calculation method
+                          <select className={`${input} mt-1`} value={flatMaintenanceType} onChange={(event) => setFlatMaintenanceType(event.target.value as "fixed" | "per_sqft")}>
+                            <option value="fixed">Fixed monthly amount</option>
+                            <option value="per_sqft">Per square foot</option>
+                          </select>
+                        </label>
+                        {flatMaintenanceType === "per_sqft" && (
+                          <label className="block text-xs font-medium text-foreground">
+                            Area basis
+                            <select className={`${input} mt-1`} value={flatMaintenanceAreaBasis} onChange={(event) => setFlatMaintenanceAreaBasis(event.target.value as "carpet" | "builtup")}>
+                              <option value="carpet">Carpet area</option>
+                              <option value="builtup">Built-up area</option>
+                            </select>
+                          </label>
+                        )}
+                        <label className="block text-xs font-medium text-foreground">
+                          {flatMaintenanceType === "per_sqft" ? "Rate (₹ / sq ft)" : "Monthly amount (₹)"}
+                          <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatMaintenanceAmount} onChange={(event) => setFlatMaintenanceAmount(event.target.value)} placeholder="Enter amount" />
+                        </label>
+                        <label className="block text-xs font-medium text-foreground">
+                          Parking charge / slot (₹)
+                          <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatMaintenanceParkingCharge} onChange={(event) => setFlatMaintenanceParkingCharge(event.target.value)} placeholder="0" />
+                        </label>
+                        <label className="block text-xs font-medium text-foreground">
+                          Rented surcharge (%)
+                          <input className={`${input} mt-1`} type="number" min="0" max="100" step="0.01" value={flatMaintenanceRentalPercent} onChange={(event) => setFlatMaintenanceRentalPercent(event.target.value)} />
+                        </label>
+                      </div>
+                    )}
+                  </div>
+
                   <button
                     className={`${primaryBtn} mt-4 w-full`}
                     disabled={parsedFlatNumbers.length === 0 || !effectiveBhk || hasDuplicateFlatNumbers}
@@ -605,7 +857,16 @@ export default function SocietyManagementPage() {
                       <div key={wing._id} className="mt-2 pl-3 text-xs text-muted-foreground">
                         <span className="font-medium text-foreground">{wing.name}</span> · {wing.flats.length} flat(s)
                         {wing.flats.length > 0 && (
-                          <span className="block">{wing.flats.map((flat) => `${flat.number} (${flat.bhkType})`).join(", ")}</span>
+                          <div className="mt-2 space-y-1.5">
+                            {wing.flats.map((flat) => (
+                              <div key={flat._id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/60 bg-card px-2.5 py-2">
+                                <span className="text-foreground">{flat.number} ({flat.bhkType}){flat.carpetArea != null ? ` · ${flat.carpetArea} sq ft` : ""}</span>
+                                <button type="button" onClick={() => openFlatRateEditor(flat)} className="rounded-md border border-primary/30 px-2 py-1 text-[10px] font-medium text-primary hover:bg-primary/10">
+                                  {rates.some((rate) => rate.scope === "flat" && rate.scopeId === flat._id) ? "Edit maintenance" : "Set maintenance"}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
                         )}
                       </div>
                     ))}
@@ -613,13 +874,68 @@ export default function SocietyManagementPage() {
                 ))}
               </div>
             </section>
+
+            {flatRateEditor && (
+              <section className="mt-5 rounded-2xl border border-primary/30 bg-card p-5 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold">Set maintenance for Flat {flatRateEditor.number}</h2>
+                    <p className="mt-1 text-xs text-muted-foreground">{flatRateEditor.bhkType} · configure a fixed monthly amount or an area-based rate for this flat only.</p>
+                  </div>
+                  <button type="button" onClick={() => setFlatRateEditor(null)} className={ghostBtn}>Close</button>
+                </div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="block text-xs font-medium text-foreground">
+                    Calculation
+                    <select className={`${input} mt-1`} value={flatRateType} onChange={(event) => setFlatRateType(event.target.value as "fixed" | "per_sqft")}>
+                      <option value="fixed">Fixed monthly amount</option>
+                      <option value="per_sqft">Per square foot</option>
+                    </select>
+                  </label>
+                  {flatRateType === "per_sqft" && (
+                    <label className="block text-xs font-medium text-foreground">
+                      Area source
+                      <select className={`${input} mt-1`} value={flatRateAreaBasis} onChange={(event) => setFlatRateAreaBasis(event.target.value as "carpet" | "builtup")}>
+                        <option value="carpet">Carpet area ({flatRateEditor.carpetArea ?? "not set"} sq ft)</option>
+                        <option value="builtup">Built-up area ({flatRateEditor.builtupArea ?? "not set"} sq ft)</option>
+                      </select>
+                    </label>
+                  )}
+                  <label className="block text-xs font-medium text-foreground">
+                    {flatRateType === "per_sqft" ? "Rate (₹ / sq ft)" : "Monthly amount (₹)"}
+                    <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatRateAmount} onChange={(event) => setFlatRateAmount(event.target.value)} placeholder="Enter amount" />
+                  </label>
+                  <label className="block text-xs font-medium text-foreground">
+                    Parking charge / slot (₹)
+                    <input className={`${input} mt-1`} type="number" min="0" step="0.01" value={flatRateParkingCharge} onChange={(event) => setFlatRateParkingCharge(event.target.value)} placeholder="0" />
+                  </label>
+                  <label className="block text-xs font-medium text-foreground">
+                    Rented surcharge (%)
+                    <input className={`${input} mt-1`} type="number" min="0" max="100" step="0.01" value={flatRateRentalPercent} onChange={(event) => setFlatRateRentalPercent(event.target.value)} />
+                  </label>
+                </div>
+                {flatRateType === "per_sqft" && (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    Estimated monthly maintenance: ₹{(((flatRateAreaBasis === "builtup" ? flatRateEditor.builtupArea : flatRateEditor.carpetArea) ?? 0) * (Number(flatRateAmount) || 0)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
+                  </p>
+                )}
+                <button type="button" onClick={() => void saveFlatRate()} disabled={savingFlatRate} className={`${primaryBtn} mt-4`}>
+                  {savingFlatRate ? "Saving…" : "Save flat maintenance"}
+                </button>
+              </section>
+            )}
             </div>
           </div>
         )}
 
         {tab === "requests" && (
           <section className="rounded-2xl border border-border/80 bg-card p-5">
-            <h2 className="text-sm font-semibold">Flat assignment requests</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold">Flat assignment requests</h2>
+              <Link href="/society-management?tab=rates" className="rounded-lg border border-primary/30 px-3 py-2 text-[11px] font-medium text-primary hover:bg-primary/10">
+                Maintenance rules & bills
+              </Link>
+            </div>
             <p className="mt-1 text-xs text-muted-foreground">Approve or reject each resident request one by one.</p>
             <div className="mt-4 space-y-2">
               {requests.length === 0 && <p className="text-sm text-muted-foreground">No requests yet.</p>}
@@ -634,6 +950,9 @@ export default function SocietyManagementPage() {
                 ]
                   .filter(Boolean)
                   .join(" · ");
+                const flatForEditing: Flat | null = flat && flat._id
+                  ? { ...flat, bhkType: flat.bhkType ?? "2 BHK", status: "occupied" }
+                  : null;
                 return (
                   <div
                     key={request._id}
@@ -666,6 +985,18 @@ export default function SocietyManagementPage() {
                           </button>
                         </>
                       )}
+                      {request.status === "approved" && flatForEditing && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab("structure");
+                            openFlatRateEditor(flatForEditing);
+                          }}
+                          className="rounded-lg border border-primary/30 px-3 py-2 text-xs text-primary hover:bg-primary/10"
+                        >
+                          Set maintenance
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -677,6 +1008,31 @@ export default function SocietyManagementPage() {
         {tab === "rates" && (
           <div className="space-y-5">
             <section className="rounded-2xl border border-border/80 bg-card p-5">
+              <div className="mb-5 rounded-xl border border-primary/20 bg-primary/[0.04] p-3">
+                <label className="block text-xs font-semibold text-foreground">
+                  Maintenance calculation method
+                  <select className={`${input} mt-2`} value={maintenancePricingMode} onChange={(event) => setMaintenancePricingMode(event.target.value as "rules" | "bhk")}>
+                    <option value="rules">Active flat rules — BHK, area, parking and occupancy</option>
+                    <option value="bhk">Legacy BHK monthly rates</option>
+                  </select>
+                </label>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {maintenancePricingMode === "rules"
+                    ? hasActivePricingPlan
+                      ? "Each flat uses its saved details; an individual flat maintenance setting overrides the society plan."
+                      : "No active pricing plan is available. Create one from Pricing Rules before sending bills."
+                    : "Each flat uses the configured BHK amount, with the legacy rate as fallback."}
+                </p>
+                <Link href="/admin/maintenance/pricing" className="mt-2 inline-flex text-[11px] font-medium text-primary underline underline-offset-2">
+                  Configure area-based pricing rules
+                </Link>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[11px] text-muted-foreground"><span className="font-medium text-foreground">BHK/RK</span><br />Different rates per flat type</div>
+                  <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[11px] text-muted-foreground"><span className="font-medium text-foreground">Area slabs</span><br />Small, medium and large flats</div>
+                  <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[11px] text-muted-foreground"><span className="font-medium text-foreground">Parking</span><br />With/without parking and slots</div>
+                  <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[11px] text-muted-foreground"><span className="font-medium text-foreground">Rented flats</span><br />Optional percentage surcharge</div>
+                </div>
+              </div>
               <h2 className="text-sm font-semibold">Maintenance rates by BHK type</h2>
               <p className="mt-1 text-xs text-muted-foreground">
                 1 RK, 1 BHK, 2 BHK and other flat types have different maintenance. Enter the monthly amount for each
@@ -741,23 +1097,28 @@ export default function SocietyManagementPage() {
             </section>
 
             <section className="rounded-2xl border border-primary/25 bg-primary/[0.03] p-5">
-              <h2 className="text-sm font-semibold">Send maintenance bills to everyone</h2>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <h2 className="text-sm font-semibold">Send maintenance bills</h2>
+                <Link href="/admin/maintenance/pricing" className="shrink-0 rounded-lg border border-primary/30 px-3 py-2 text-[11px] font-medium text-primary hover:bg-primary/10">
+                  Configure rules
+                </Link>
+              </div>
               <p className="mt-1 text-xs text-muted-foreground">
                 Sends one bill for the selected month to every approved flat at its own BHK rate above (1 RK / 1 BHK /
                 2 BHK…). Each resident is notified with a link to their invoice. Flats already billed for this month,
                 or without any rate, are skipped.
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-[180px_180px_auto] sm:items-end">
-                <label className="block">
+              <div className="mt-4 flex flex-wrap items-end gap-3">
+                <label className="block w-full sm:w-[180px]">
                   <span className="mb-1.5 block text-xs font-medium text-foreground">Billing month</span>
                   <input className={input} type="month" value={sendPeriod} onChange={(event) => setSendPeriod(event.target.value)} />
                 </label>
-                <label className="block">
+                <label className="block w-full sm:w-[180px]">
                   <span className="mb-1.5 block text-xs font-medium text-foreground">Due date</span>
                   <input className={input} type="date" value={sendDueDate} onChange={(event) => setSendDueDate(event.target.value)} />
                 </label>
-                <button className={primaryBtn} disabled={sendingBills || !sendPeriod || !sendDueDate} onClick={() => void sendBillsToAll()}>
-                  {sendingBills ? "Sending…" : "Send to all everyone"}
+                <button className={`${primaryBtn} w-fit whitespace-nowrap`} disabled={sendingBills || !sendPeriod || !sendDueDate || (maintenancePricingMode === "rules" && !hasActivePricingPlan)} onClick={() => void sendBillsToAll()}>
+                  {sendingBills ? "Sending…" : "Send bills"}
                 </button>
               </div>
               <p className="mt-2 text-[11px] text-muted-foreground">Tip: keep the due date on or after today so the rates you just saved apply.</p>

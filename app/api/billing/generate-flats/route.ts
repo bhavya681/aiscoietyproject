@@ -114,7 +114,31 @@ export async function POST(request: NextRequest) {
       let pricing = null;
       let snapshot = null;
 
-      if (pricingEnabled) {
+      const flatConfiguration = await resolveMaintenanceConfiguration({
+        societyId: gate.context.societyId,
+        flatId,
+        wingId: String(flat.wingId),
+        buildingId: String(flat.buildingId),
+        bhkType: flat.bhkType,
+        carpetAreaSqft: flat.carpetArea ?? null,
+        builtupAreaSqft: flat.builtupArea ?? null,
+        parkingAvailable: Boolean(flat.parkingAvailable),
+        parkingSlots: Number(flat.parkingSlots ?? 0),
+        occupancyStatus: flat.occupancyStatus,
+        onDate: dueDate,
+      });
+
+      // An explicit flat-level configuration is the most specific choice and
+      // must win over a society-wide pricing plan. This allows an admin to set
+      // one exceptional flat without changing every other flat.
+      if (flatConfiguration?.scope === "flat") {
+        config = flatConfiguration;
+        amountPaise = flatConfiguration.amountPaise;
+        if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) {
+          skipped.push(`${flat.number} (flat maintenance rate or area is missing)`);
+          continue;
+        }
+      } else if (pricingEnabled) {
         const resolution = await resolvePricingForFlatDocument(gate.context.societyId, flat, dueDate);
         if (!resolution) { skipped.push(`${flat.number} (no active pricing plan)`); continue; }
         if (resolution.calculation.status === "no_match") { skipped.push(`${flat.number} (no matching pricing rule)`); continue; }
@@ -123,7 +147,7 @@ export async function POST(request: NextRequest) {
         pricingVersion = resolution.versionNumber;
         snapshot = buildPricingSnapshot(resolution, flat, association);
       } else {
-        config = await resolveMaintenanceConfiguration({ societyId: gate.context.societyId, flatId, wingId: String(flat.wingId), buildingId: String(flat.buildingId), bhkType: flat.bhkType, onDate: dueDate });
+        config = flatConfiguration;
         amountPaise = config?.amountPaise ?? fallbackPaise ?? (society.monthlyMaintenance ?? 0) * 100;
         if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) { skipped.push(`${flat.number} (no rate)`); continue; }
       }

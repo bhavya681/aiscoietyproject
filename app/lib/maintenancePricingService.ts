@@ -1350,7 +1350,8 @@ export async function deletePricingRule(
 export async function resolvePricingForFlat(
   societyId: string,
   flat: FlatPricingInput,
-  onDate: Date
+  onDate: Date,
+  pricingPlanId?: string
 ): Promise<{
   planId: string;
   planName: string;
@@ -1359,7 +1360,11 @@ export async function resolvePricingForFlat(
   calculation: PricingCalculation;
   config: PricingPlanConfig;
 } | null> {
-  const plan = await MaintenancePricingPlan.findOne({ societyId, status: "active" })
+  const plan = await MaintenancePricingPlan.findOne({
+    societyId,
+    status: "active",
+    ...(pricingPlanId ? { _id: pricingPlanId } : {}),
+  })
     .sort({ updatedAt: -1 })
     .lean();
   if (!plan) return null;
@@ -1396,7 +1401,8 @@ export async function resolvePricingForFlat(
 export async function resolvePricingForFlatDocument(
   societyId: string,
   flat: any,
-  onDate: Date
+  onDate: Date,
+  pricingPlanId?: string
 ): Promise<{
   planId: string;
   planName: string;
@@ -1435,5 +1441,5 @@ export async function resolvePricingForFlatDocument(
     wingName: wing?.name ?? null,
   };
 
-  return resolvePricingForFlat(societyId, input, onDate);
+  return resolvePricingForFlat(societyId, input, onDate, pricingPlanId);
 }

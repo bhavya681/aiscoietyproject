@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { AlertCircle, CheckCircle2, ReceiptText } from "lucide-react";
 
 import { apiFetch } from "@/app/lib/api";
@@ -66,6 +67,13 @@ type BillingListResponse = {
   message: string;
 };
 
+type PricingPlanOption = {
+  _id: string;
+  name: string;
+  status: "draft" | "active" | "inactive";
+  currentVersionNumber?: number;
+};
+
 function billVariant(status: string) {
   if (status === "paid") {
     return "success" as const;
@@ -127,6 +135,10 @@ export default function BillingPanel({
   const [reasonCustom, setReasonCustom] = useState("");
   const [showReasonCustom, setShowReasonCustom] = useState(false);
   const [societyLevel, setSocietyLevel] = useState(false);
+  const [usePricing, setUsePricing] = useState(true);
+  const [pricingPlanId, setPricingPlanId] = useState("");
+  const [pricingPlans, setPricingPlans] = useState<PricingPlanOption[]>([]);
+  const [pricingLoading, setPricingLoading] = useState(true);
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [allMembers, setAllMembers] = useState(true);
   const [preview, setPreview] = useState(false);
@@ -152,6 +164,31 @@ export default function BillingPanel({
   const [editReason, setEditReason] = useState("");
   const [editStatus, setEditStatus] = useState("issued");
   const [savingEdit, setSavingEdit] = useState(false);
+
+  const activePricingPlans = pricingPlans.filter((plan) => plan.status === "active");
+  const pricingEnabled = !societyLevel && usePricing;
+
+  useEffect(() => {
+    let cancelled = false;
+    apiFetch<{ plans: PricingPlanOption[] }>("/admin/maintenance/pricing")
+      .then((data) => {
+        if (cancelled) return;
+        const plans = Array.isArray(data.plans) ? data.plans : [];
+        setPricingPlans(plans);
+        const active = plans.find((plan) => plan.status === "active");
+        if (active) setPricingPlanId((current) => current || active._id);
+      })
+      .catch(() => {
+        if (!cancelled) setPricingPlans([]);
+      })
+      .finally(() => {
+        if (!cancelled) setPricingLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,6 +289,15 @@ export default function BillingPanel({
   async function handleGenerate(event: React.FormEvent) {
     event.preventDefault();
 
+    if (pricingEnabled && activePricingPlans.length === 0) {
+      setError("Create and activate a maintenance pricing plan before using automatic pricing.");
+      return;
+    }
+    if (!pricingEnabled && (!amount || Number(amount) <= 0)) {
+      setError("Enter a valid amount for manual billing.");
+      return;
+    }
+
     setGenerating(true);
     setError("");
     setNotice("");
@@ -267,12 +313,15 @@ export default function BillingPanel({
         headers: { "Idempotency-Key": idempotencyKey },
         body: {
           billingPeriod,
-          amount,
+          ...(pricingEnabled ? {} : { amount }),
           dueDate,
           reason: reason === "other" ? reasonCustom.trim() : reason,
           memberIds: societyLevel ? undefined : (allMembers ? undefined : selectedMemberIds),
           preview,
           societyLevel,
+          usePricing: pricingEnabled,
+          pricingPlanId: pricingEnabled ? pricingPlanId : undefined,
+          pricingDate: pricingEnabled ? `${billingPeriod}-01T00:00:00.000Z` : undefined,
         },
       });
 
@@ -336,10 +385,59 @@ export default function BillingPanel({
               step={0.01}
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              required
+              required={!pricingEnabled}
+              disabled={pricingEnabled}
               className={INPUT_CLASS}
             />
+            {pricingEnabled && (
+              <span className="mt-1 block text-[10px] text-muted-foreground">
+                Calculated per flat from the selected plan.
+              </span>
+            )}
           </label>
+
+          <div className="block sm:col-span-2 xl:col-span-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="mb-1.5 block text-xs font-medium text-foreground">Pricing method</span>
+              <Link href="/admin/maintenance/pricing" className="text-[11px] text-primary underline underline-offset-2">
+                Manage rules
+              </Link>
+            </div>
+            <label className="flex min-h-10 items-center gap-2 rounded-[10px] border border-input bg-card px-3 text-xs text-foreground">
+              <input
+                type="checkbox"
+                checked={usePricing}
+                disabled={societyLevel || pricingLoading}
+                onChange={(event) => setUsePricing(event.target.checked)}
+                className="h-3.5 w-3.5 accent-primary"
+              />
+              Use active flat-wise pricing rules
+            </label>
+            {pricingEnabled && (
+              <select
+                value={pricingPlanId}
+                onChange={(event) => setPricingPlanId(event.target.value)}
+                disabled={pricingLoading || activePricingPlans.length === 0}
+                className={`mt-2 ${INPUT_CLASS}`}
+                aria-label="Pricing plan"
+              >
+                {activePricingPlans.length === 0 ? (
+                  <option value="">No active pricing plan</option>
+                ) : (
+                  activePricingPlans.map((plan) => (
+                    <option key={plan._id} value={plan._id}>
+                      {plan.name} · v{plan.currentVersionNumber ?? 1}
+                    </option>
+                  ))
+                )}
+              </select>
+            )}
+            {societyLevel ? (
+              <p className="mt-1 text-[10px] text-muted-foreground">Society-level bills use one manual amount.</p>
+            ) : activePricingPlans.length === 0 && !pricingLoading ? (
+              <p className="mt-1 text-[10px] text-amber-600">No active plan. Create one or switch to manual amount.</p>
+            ) : null}
+          </div>
 
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-foreground">
@@ -450,6 +548,8 @@ export default function BillingPanel({
             disabled={
               generating ||
               (!societyLevel && !allMembers && selectedMemberIds.length === 0) ||
+              (pricingEnabled && activePricingPlans.length === 0) ||
+              (!pricingEnabled && (!amount || Number(amount) <= 0)) ||
               (reason === "other" ? !reasonCustom.trim() : !reason)
             }
             className="inline-flex h-10 items-center justify-center rounded-[10px] bg-primary px-4 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
