@@ -353,7 +353,9 @@ function validatePricingConfig(config: PricingPlanConfig): ValidationResult {
 
 async function findPlan(planId: string, societyId: string) {
   if (!mongoose.Types.ObjectId.isValid(planId)) return null;
-  return MaintenancePricingPlan.findOne({ _id: planId, societyId }).lean();
+  // Several mutation flows update plan metadata with `save()`. Keep this as a
+  // hydrated document instead of returning a lean plain object.
+  return MaintenancePricingPlan.findOne({ _id: planId, societyId });
 }
 
 async function findVersions(planId: string) {

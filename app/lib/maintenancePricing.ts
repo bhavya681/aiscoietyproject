@@ -24,6 +24,7 @@ export type RentalSurchargeBasis =
 export type RentalSurchargeMode = "percentage" | "fixed";
 
 export type PricingAmountMode = "fixed" | "per_sqft";
+export type PricingAreaBasis = "carpet" | "builtup";
 
 export interface FlatPricingInput {
   flatId?: string | null;
@@ -48,6 +49,8 @@ export interface FlatPricingInput {
 
 export interface PricingRuleCondition {
   flatType?: string | string[] | "any" | null;
+  /** Area field used for this rule's range and per-sq-ft calculation. */
+  areaBasis?: PricingAreaBasis | null;
   areaMin?: number | null;
   areaMax?: number | null;
   areaMinExclusive?: boolean;
@@ -325,6 +328,16 @@ function customActual(
   }
 }
 
+function areaForRule(
+  condition: Pick<PricingRuleCondition, "areaBasis"> | null | undefined,
+  flat: FlatPricingInput
+): number | null {
+  if (condition?.areaBasis === "carpet") return flat.carpetAreaSqft ?? null;
+  if (condition?.areaBasis === "builtup") return flat.builtupAreaSqft ?? null;
+  // Older rules used the normalized areaSqft field, which preserves backwards compatibility.
+  return flat.areaSqft ?? null;
+}
+
 function customConditionMatches(
   condition: NonNullable<PricingRuleCondition["custom"]>[number],
   flat: FlatPricingInput
@@ -366,10 +379,10 @@ function conditionMatches(
     conditions.areaMinExclusive !== undefined ||
     conditions.areaMaxExclusive !== undefined
   ) {
-    if (flat.areaSqft === null || flat.areaSqft === undefined) return false;
+    const area = areaForRule(conditions, flat);
+    if (area === null || area === undefined) return false;
     const min = conditions.areaMin ?? null;
     const max = conditions.areaMax ?? null;
-    const area = flat.areaSqft;
     const minOk =
       min === null
         ? true
@@ -438,19 +451,20 @@ function conditionMatches(
 function ruleMatches(rule: PricingRule, flat: FlatPricingInput, date: Date): boolean {
   if (!rule.enabled) return false;
   if (!effectiveAt(rule.effectiveFrom, rule.effectiveTo, date)) return false;
-  if (rule.amountMode === "per_sqft" && (flat.areaSqft === null || flat.areaSqft === undefined)) {
+  if (rule.amountMode === "per_sqft" && areaForRule(rule.conditions, flat) === null) {
     return false;
   }
   return conditionMatches(rule.conditions, flat);
 }
 
 export function estimateRulePaise(rule: PricingRule, flat: FlatPricingInput): number | null {
-  if (rule.amountMode === "per_sqft" && (flat.areaSqft === null || flat.areaSqft === undefined)) {
+  const area = areaForRule(rule.conditions, flat);
+  if (rule.amountMode === "per_sqft" && area === null) {
     return null;
   }
   const base =
     rule.amountMode === "per_sqft"
-      ? Math.round(flat.areaSqft! * rule.perSqftRatePaise)
+      ? Math.round(area! * rule.perSqftRatePaise)
       : rule.baseAmountPaise;
   return Math.max(0, base + rule.additionalChargePaise);
 }
@@ -595,7 +609,7 @@ export function calculateFlatMaintenance(
     );
   }
 
-  const area = flat.areaSqft ?? null;
+  const area = applied ? areaForRule(applied.conditions, flat) : flat.areaSqft ?? null;
   const baseMaintenancePaise =
     applied && applied.amountMode === "fixed" ? applied.baseAmountPaise : 0;
   const areaChargePaise =

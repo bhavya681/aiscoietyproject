@@ -29,6 +29,7 @@ import { formatINRFromPaise } from "@/app/lib/money";
 
 type RuleConditions = {
   flatType?: string | string[] | "any" | null;
+  areaBasis?: "carpet" | "builtup" | null;
   areaMin?: number | null;
   areaMax?: number | null;
   parkingAvailable?: boolean | "any" | null;
@@ -154,6 +155,7 @@ type RuleForm = {
   effectiveFrom: string;
   effectiveTo: string;
   flatTypes: string;
+  areaBasis: "auto" | "carpet" | "builtup";
   areaMin: string;
   areaMax: string;
   parkingAvailable: "any" | "yes" | "no";
@@ -292,6 +294,7 @@ function emptyRule(): RuleForm {
     effectiveFrom: todayInput(),
     effectiveTo: "",
     flatTypes: "any",
+    areaBasis: "carpet",
     areaMin: "",
     areaMax: "",
     parkingAvailable: "any",
@@ -363,6 +366,9 @@ function ruleFromApi(rule: Rule): RuleForm {
     effectiveFrom: rule.effectiveFrom.slice(0, 10),
     effectiveTo: rule.effectiveTo ? rule.effectiveTo.slice(0, 10) : "",
     flatTypes: flatType || "any",
+    areaBasis: rule.conditions?.areaBasis === "builtup" || rule.conditions?.areaBasis === "carpet"
+      ? rule.conditions.areaBasis
+      : "auto",
     areaMin: rule.conditions?.areaMin !== undefined && rule.conditions?.areaMin !== null ? String(rule.conditions.areaMin) : "",
     areaMax: rule.conditions?.areaMax !== undefined && rule.conditions?.areaMax !== null ? String(rule.conditions.areaMax) : "",
     parkingAvailable:
@@ -433,6 +439,7 @@ function toApiRule(rule: RuleForm): Record<string, unknown> {
         rule.flatTypes.trim().toLowerCase() === "any" || !rule.flatTypes.trim()
           ? "any"
           : rule.flatTypes.split(",").map((item) => item.trim()).filter(Boolean),
+      ...(rule.areaBasis !== "auto" ? { areaBasis: rule.areaBasis } : {}),
       areaMin: rule.areaMin === "" ? null : Number(rule.areaMin),
       areaMax: rule.areaMax === "" ? null : Number(rule.areaMax),
       parkingAvailable:
@@ -494,7 +501,7 @@ function ruleSummary(rule: Rule): string {
     parts.push(
       min === undefined && max === undefined
         ? "any area"
-        : `${min ?? "any"}–${max ?? "any"} sq. ft.`
+        : `${min ?? "any"}–${max ?? "any"} ${rule.conditions?.areaBasis === "builtup" ? "built-up" : rule.conditions?.areaBasis === "carpet" ? "carpet" : "stored/default"} sq. ft.`
     );
   }
   if (rule.conditions?.parkingAvailable !== undefined && rule.conditions.parkingAvailable !== "any") {
@@ -1447,6 +1454,7 @@ onClick={() => void previewPlan(plan._id)}
                         effectiveTo: rule.effectiveTo || null,
                         conditions: {
                           flatType: rule.flatTypes === "any" ? "any" : rule.flatTypes.split(",").map((v) => v.trim()).filter(Boolean),
+                          ...(rule.areaBasis !== "auto" ? { areaBasis: rule.areaBasis } : {}),
                           areaMin: rule.areaMin === "" ? undefined : Number(rule.areaMin),
                           areaMax: rule.areaMax === "" ? undefined : Number(rule.areaMax),
                           parkingAvailable: rule.parkingAvailable === "any" ? "any" : rule.parkingAvailable === "yes",
@@ -1473,6 +1481,18 @@ onClick={() => void previewPlan(plan._id)}
                           placeholder="any, 1 BHK, 2 BHK"
                           onChange={(event) => updateRule(index, { flatTypes: event.target.value })}
                         />
+                      </label>
+                      <label>
+                        <span className={LABEL}>Area measured by</span>
+                        <select
+                          className={INPUT}
+                          value={rule.areaBasis}
+                          onChange={(event) => updateRule(index, { areaBasis: event.target.value as RuleForm["areaBasis"] })}
+                        >
+                          <option value="auto">Stored/default area</option>
+                          <option value="carpet">Carpet area</option>
+                          <option value="builtup">Built-up area</option>
+                        </select>
                       </label>
                       <label>
                         <span className={LABEL}>Area min (sq. ft.)</span>
