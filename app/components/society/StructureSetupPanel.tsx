@@ -7,6 +7,8 @@ import { apiFetch } from "@/app/lib/api";
 type SetupRow = { rowNumber: number; buildingName: string; wingName: string; flatNumber: string; bhkType: string; carpetArea?: number | null; builtupArea?: number | null; occupancyStatus?: string; parkingAvailable?: boolean; parkingSlots?: number; parkingType?: string; action: string; errors: string[] };
 type WingForm = { name: string; floors: string; startFloor: string; flatsPerFloor: string; flatPrefix: string; flatSuffix: string; customNumbers: string; excludedFloors: string; excludedNumbers: string; bhkType: string; carpetArea: string; builtupArea: string; occupancyStatus: string; parkingAvailable: boolean; parkingSlots: string; parkingType: string };
 type BuildingForm = { name: string; details: string; wings: WingForm[] };
+type MaintenanceRuleForm = { name: string; buildingName: string; bhkType: string; areaBasis: "carpet" | "builtup"; areaMin: string; areaMax: string; parking: "any" | "yes" | "no"; amountMode: "fixed" | "per_sqft"; amount: string; additionalCharge: string; rentalPercent: string };
+type PricingRule = { name: string; description: string; priority: number; enabled: boolean; effectiveFrom: string; effectiveTo: string | null; conditions: { flatType: string | string[]; buildingId?: string; areaBasis: "carpet" | "builtup"; areaMin: number | null; areaMax: number | null; parkingAvailable: boolean | "any"; occupancy: "any" }; amountMode: "fixed" | "per_sqft"; baseAmountPaise: number; perSqftRatePaise: number; additionalChargePaise: number; isDefault: boolean };
 
 const input = "h-10 w-full rounded-[10px] border border-input bg-background px-3 text-sm outline-none focus:border-primary";
 const smallButton = "rounded-[10px] border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition hover:bg-muted hover:text-foreground";
@@ -14,10 +16,12 @@ const primaryButton = "rounded-[10px] bg-primary px-4 py-2.5 text-xs font-semibo
 
 const emptyWing = (): WingForm => ({ name: "A", floors: "1", startFloor: "1", flatsPerFloor: "4", flatPrefix: "", flatSuffix: "", customNumbers: "", excludedFloors: "", excludedNumbers: "", bhkType: "2 BHK", carpetArea: "", builtupArea: "", occupancyStatus: "unknown", parkingAvailable: false, parkingSlots: "0", parkingType: "open" });
 const emptyBuilding = (): BuildingForm => ({ name: "", details: "", wings: [emptyWing()] });
+const emptyMaintenanceRule = (): MaintenanceRuleForm => ({ name: "", buildingName: "__all__", bhkType: "1 RK", areaBasis: "carpet", areaMin: "", areaMax: "", parking: "any", amountMode: "fixed", amount: "", additionalCharge: "0", rentalPercent: "0" });
 
 export default function StructureSetupPanel({ onCompleted }: { onCompleted: () => Promise<void> | void }) {
   const [tab, setTab] = useState<"quick" | "excel">("quick");
   const [buildings, setBuildings] = useState<BuildingForm[]>([emptyBuilding()]);
+  const [maintenanceRules, setMaintenanceRules] = useState<MaintenanceRuleForm[]>([]);
   const [rows, setRows] = useState<SetupRow[]>([]);
   const [setupId, setSetupId] = useState("");
   const [mode, setMode] = useState<"all_or_nothing" | "valid_only">("all_or_nothing");
@@ -49,7 +53,100 @@ export default function StructureSetupPanel({ onCompleted }: { onCompleted: () =
 
   function clearFeedback() { setError(""); setMessage(""); }
 
+  function updateMaintenanceRule(index: number, value: Partial<MaintenanceRuleForm>) {
+    setMaintenanceRules((current) => current.map((rule, itemIndex) => itemIndex === index ? { ...rule, ...value } : rule));
+  }
+
+  function validateMaintenanceRules() {
+    const rules = maintenanceRules.filter((rule) => rule.name.trim() || rule.amount.trim() || rule.areaMin.trim() || rule.areaMax.trim());
+    for (const rule of rules) {
+      const amount = Number(rule.amount);
+      const min = rule.areaMin.trim() ? Number(rule.areaMin) : null;
+      const max = rule.areaMax.trim() ? Number(rule.areaMax) : null;
+      if (!rule.name.trim() || !rule.bhkType.trim()) return "Every maintenance row needs a name and property type.";
+      if (!Number.isFinite(amount) || amount < 0) return `Enter a valid amount for ${rule.name}.`;
+      if ((min !== null && (!Number.isFinite(min) || min < 0)) || (max !== null && (!Number.isFinite(max) || max < 0)) || (min !== null && max !== null && min > max)) return `Enter a valid area range for ${rule.name}.`;
+      if (rule.amountMode === "per_sqft" && min === null && max === null) return `Add an area range for the per-square-foot rule ${rule.name}.`;
+      if (!Number.isFinite(Number(rule.rentalPercent)) || Number(rule.rentalPercent) < 0 || Number(rule.rentalPercent) > 100) return `Rental surcharge must be between 0 and 100% for ${rule.name}.`;
+    }
+    return null;
+  }
+
+  async function saveInitialMaintenanceRules(createdBuildings: Array<{ _id: string; name: string }>) {
+    const rows = maintenanceRules.filter((rule) => rule.name.trim() || rule.amount.trim() || rule.areaMin.trim() || rule.areaMax.trim());
+    if (rows.length === 0) return;
+    const missingBuilding = rows.find((rule) => rule.buildingName !== "__all__" && !createdBuildings.some((item) => item.name.trim().toLowerCase() === rule.buildingName.trim().toLowerCase()));
+    if (missingBuilding) throw new Error(`Building "${missingBuilding.buildingName}" was not found for ${missingBuilding.name}.`);
+    const effectiveFrom = new Date().toISOString().slice(0, 10);
+    const rules: PricingRule[] = rows.map((rule) => {
+      const building = createdBuildings.find((item) => item.name.trim().toLowerCase() === rule.buildingName.trim().toLowerCase());
+      const amount = Number(rule.amount);
+      const flatTypes = rule.bhkType.split(",").map((value) => value.trim()).filter(Boolean);
+      return {
+        name: rule.name.trim(),
+        description: "Created during building setup",
+        priority: 0,
+        enabled: true,
+        effectiveFrom,
+        effectiveTo: null,
+        conditions: {
+          flatType: flatTypes.length > 1 ? flatTypes : flatTypes[0] || "any",
+          ...(rule.buildingName !== "__all__" && building ? { buildingId: building._id } : {}),
+          areaBasis: rule.areaBasis,
+          areaMin: rule.areaMin.trim() ? Number(rule.areaMin) : null,
+          areaMax: rule.areaMax.trim() ? Number(rule.areaMax) : null,
+          parkingAvailable: rule.parking === "any" ? "any" : rule.parking === "yes",
+          occupancy: "any",
+        },
+        amountMode: rule.amountMode,
+        baseAmountPaise: rule.amountMode === "fixed" ? Math.round(amount * 100) : 0,
+        perSqftRatePaise: rule.amountMode === "per_sqft" ? Math.round(amount * 100) : 0,
+        additionalChargePaise: Math.round(Number(rule.additionalCharge || 0) * 100),
+        isDefault: false,
+      };
+    });
+    const pricing = await apiFetch<{ plans: Array<{ _id: string; status: string }> }>("/admin/maintenance/pricing");
+    const active = pricing.plans.find((plan) => plan.status === "active");
+    if (!active) {
+      const created = await apiFetch<{ plan: { plan: { _id: string }; draftVersion?: { _id: string }; currentVersion?: { _id: string } } }>("/admin/maintenance/pricing", {
+        method: "POST",
+        body: {
+          name: "Initial building maintenance rules",
+          description: "Area and parking-based maintenance rules created during building setup.",
+          effectiveFrom,
+          effectiveTo: null,
+          version: { name: "Initial setup", description: "Initial area and parking maintenance matrix.", effectiveFrom, effectiveTo: null, rules, parkingCharges: [], rentalSurcharge: { enabled: false, mode: "percentage", percent: 0, fixedPaise: 0, basis: "base", effectiveFrom, effectiveTo: null }, defaultRuleId: null },
+        },
+      });
+      const planId = created.plan.plan._id;
+      const versionId = created.plan.draftVersion?._id ?? created.plan.currentVersion?._id;
+      await apiFetch(`/admin/maintenance/pricing/${planId}/activate`, { method: "POST", body: versionId ? { versionId } : {} });
+      return;
+    }
+    const detail = await apiFetch<{ plan: { name: string; description?: string; effectiveFrom: string; effectiveTo?: string | null }; activeVersion?: { name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null }; currentVersion?: { name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null } }>(`/admin/maintenance/pricing/${active._id}`);
+    const source = detail.activeVersion ?? detail.currentVersion;
+    const updated = await apiFetch<{ plan: { draftVersion?: { _id: string }; currentVersion?: { _id: string } } }>(`/admin/maintenance/pricing/${active._id}`, {
+      method: "PATCH",
+      body: {
+        version: {
+          name: source?.name ?? detail.plan.name,
+          description: source?.description ?? detail.plan.description ?? "",
+          effectiveFrom: source?.effectiveFrom ?? effectiveFrom,
+          effectiveTo: source?.effectiveTo ?? null,
+          rules: [...(source?.rules ?? []), ...rules],
+          parkingCharges: source?.parkingCharges ?? [],
+          rentalSurcharge: source?.rentalSurcharge ?? { enabled: false, mode: "percentage", percent: 0, fixedPaise: 0, basis: "base", effectiveFrom, effectiveTo: null },
+          defaultRuleId: source?.defaultRuleId ?? null,
+        },
+      },
+    });
+    const versionId = updated.plan.draftVersion?._id ?? updated.plan.currentVersion?._id;
+    await apiFetch(`/admin/maintenance/pricing/${active._id}/activate`, { method: "POST", body: versionId ? { versionId } : {} });
+  }
+
   async function previewQuickSetup() {
+    const maintenanceError = validateMaintenanceRules();
+    if (maintenanceError) { setError(maintenanceError); return; }
     clearFeedback(); setBusy(true); setRows([]); setSetupId("");
     try {
       const result = await apiFetch<{ setupId: string; rows: SetupRow[] }>("/society-structure/setup/preview", { method: "POST", body: { buildings, mode, idempotencyKey: `quick-${Date.now()}-${Math.random().toString(36).slice(2)}` } });
@@ -77,7 +174,14 @@ export default function StructureSetupPanel({ onCompleted }: { onCompleted: () =
     try {
       const editableRows = rows.map((row) => ({ buildingName: row.buildingName, wingName: row.wingName, flatNumber: row.flatNumber, bhkType: row.bhkType, carpetArea: row.carpetArea, builtupArea: row.builtupArea, occupancyStatus: row.occupancyStatus, parkingAvailable: row.parkingAvailable, parkingSlots: row.parkingSlots, parkingType: row.parkingType }));
       const result = await apiFetch<{ result: { flatsCreated: number; reused: number } }>("/society-structure/setup/execute", { method: "POST", body: { setupId, confirm: true, rows: editableRows } });
-      setMessage(`Setup completed: ${result.result.flatsCreated} new flat(s), ${result.result.reused} existing flat(s) reused.`); setSetupId(""); setRows([]); await loadHistory(); await onCompleted();
+      let maintenanceMessage = "";
+      const configuredMaintenanceRules = maintenanceRules.filter((rule) => rule.name.trim() || rule.amount.trim() || rule.areaMin.trim() || rule.areaMax.trim());
+      if (configuredMaintenanceRules.length > 0) {
+        const hierarchy = await apiFetch<{ hierarchy: Array<{ _id: string; name: string }> }>("/society-structure");
+        await saveInitialMaintenanceRules(hierarchy.hierarchy);
+        maintenanceMessage = ` ${configuredMaintenanceRules.length} maintenance rule${configuredMaintenanceRules.length === 1 ? "" : "s"} activated.`;
+      }
+      setMessage(`Setup completed: ${result.result.flatsCreated} new flat(s), ${result.result.reused} existing flat(s) reused.${maintenanceMessage}`); setSetupId(""); setRows([]); setMaintenanceRules([]); await loadHistory(); await onCompleted();
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not complete setup."); } finally { setBusy(false); }
   }
 
@@ -117,6 +221,33 @@ export default function StructureSetupPanel({ onCompleted }: { onCompleted: () =
           <button type="button" className={`${smallButton} mt-3`} onClick={() => updateBuilding(buildingIndex, { wings: [...building.wings, emptyWing()] })}>+ Add wing</button>
         </div>)}
         <button type="button" className={smallButton} onClick={() => setBuildings((current) => [...current, emptyBuilding()])}>+ Add building</button>
+        <div className="rounded-xl border border-primary/25 bg-primary/[0.03] p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-foreground">Initial maintenance matrix (optional)</p>
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-muted-foreground">Create multiple sizes for the same property type now. Add separate rows for parking and no parking—for example, 1 RK 750 sq. ft. with parking and 1 RK 750 sq. ft. without parking.</p>
+            </div>
+            <button type="button" className={smallButton} onClick={() => setMaintenanceRules((current) => [...current, emptyMaintenanceRule()])}>+ Add maintenance row</button>
+          </div>
+          {maintenanceRules.length === 0 ? <p className="mt-3 text-xs text-muted-foreground">No initial maintenance rules added. You can configure them later from Maintenance rates.</p> : <div className="mt-3 space-y-3">
+            {maintenanceRules.map((rule, ruleIndex) => <div key={ruleIndex} className="rounded-lg border border-border/70 bg-background p-3">
+              <div className="mb-3 flex items-center justify-between"><p className="text-xs font-semibold">Maintenance option {ruleIndex + 1}</p><button type="button" className="text-xs font-medium text-destructive hover:underline" onClick={() => setMaintenanceRules((current) => current.filter((_, index) => index !== ruleIndex))}>Remove</button></div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <label className="text-xs font-medium">Rule name<input className={input} value={rule.name} onChange={(event) => updateMaintenanceRule(ruleIndex, { name: event.target.value })} placeholder="1 RK 750 sq ft parking" /></label>
+                <label className="text-xs font-medium">Building<select className={input} value={rule.buildingName} onChange={(event) => updateMaintenanceRule(ruleIndex, { buildingName: event.target.value })}><option value="__all__">All buildings</option>{buildings.filter((building) => building.name.trim()).map((building, index) => <option key={`${building.name}-${index}`} value={building.name}>{building.name}</option>)}</select></label>
+                <label className="text-xs font-medium">Property type<input className={input} value={rule.bhkType} onChange={(event) => updateMaintenanceRule(ruleIndex, { bhkType: event.target.value })} placeholder="1 RK or 1 BHK; comma-separated allowed" /></label>
+                <label className="text-xs font-medium">Area basis<select className={input} value={rule.areaBasis} onChange={(event) => updateMaintenanceRule(ruleIndex, { areaBasis: event.target.value as MaintenanceRuleForm["areaBasis"] })}><option value="carpet">Carpet area</option><option value="builtup">Built-up area</option></select></label>
+                <label className="text-xs font-medium">Minimum area<input type="number" min="0" className={input} value={rule.areaMin} onChange={(event) => updateMaintenanceRule(ruleIndex, { areaMin: event.target.value })} placeholder="750" /></label>
+                <label className="text-xs font-medium">Maximum area<input type="number" min="0" className={input} value={rule.areaMax} onChange={(event) => updateMaintenanceRule(ruleIndex, { areaMax: event.target.value })} placeholder="750 or 900" /></label>
+                <label className="text-xs font-medium">Parking<select className={input} value={rule.parking} onChange={(event) => updateMaintenanceRule(ruleIndex, { parking: event.target.value as MaintenanceRuleForm["parking"] })}><option value="any">With or without parking</option><option value="yes">With parking</option><option value="no">Without parking</option></select></label>
+                <label className="text-xs font-medium">Amount type<select className={input} value={rule.amountMode} onChange={(event) => updateMaintenanceRule(ruleIndex, { amountMode: event.target.value as MaintenanceRuleForm["amountMode"] })}><option value="fixed">Fixed monthly amount</option><option value="per_sqft">Per sq. ft.</option></select></label>
+                <label className="text-xs font-medium">{rule.amountMode === "per_sqft" ? "Rate (₹ / sq ft)" : "Monthly amount (₹)"}<input type="number" min="0" step="0.01" className={input} value={rule.amount} onChange={(event) => updateMaintenanceRule(ruleIndex, { amount: event.target.value })} placeholder="2500" /></label>
+                <label className="text-xs font-medium">Additional charge (₹)<input type="number" min="0" step="0.01" className={input} value={rule.additionalCharge} onChange={(event) => updateMaintenanceRule(ruleIndex, { additionalCharge: event.target.value })} /></label>
+                <label className="text-xs font-medium">Rented surcharge (%)<input type="number" min="0" max="100" step="0.01" className={input} value={rule.rentalPercent} onChange={(event) => updateMaintenanceRule(ruleIndex, { rentalPercent: event.target.value })} /></label>
+              </div>
+            </div>)}
+          </div>}
+        </div>
         <button type="button" className={`${primaryButton} ml-2`} onClick={previewQuickSetup} disabled={busy}>{busy ? "Preparing preview…" : "Preview generated flats"}</button>
       </div> : <div className="mt-4 rounded-xl border border-dashed border-border bg-background p-5">
         <p className="text-sm font-semibold">Upload your workbook</p><p className="mt-1 text-xs leading-5 text-muted-foreground">Use the template columns. Maximum file size is 1 MB and maximum rows is 5,000. The first sheet is imported.</p>

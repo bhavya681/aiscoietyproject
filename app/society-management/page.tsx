@@ -8,6 +8,7 @@ import StatusBadge from "@/app/components/ui/StatusBadge";
 import { PageSkeleton } from "@/app/components/ui/LoadingSkeleton";
 import StructureSetupPanel from "@/app/components/society/StructureSetupPanel";
 import { apiFetch } from "@/app/lib/api";
+import MaintenanceRateSelector, { type MaintenanceRateSelection } from "@/app/components/society/MaintenanceRateSelector";
 
 type Flat = {
   _id: string;
@@ -33,6 +34,10 @@ type Association = {
     | string;
 };
 type Rate = { scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; calculationType?: "fixed" | "per_sqft"; areaBasis?: "carpet" | "builtup"; parkingChargePerSlotPaise?: number; rentalSurchargePercent?: number; effectiveFrom: string };
+type PricingRule = { _id?: string; name?: string; priority?: number; enabled?: boolean; amountMode?: "fixed" | "per_sqft"; baseAmountPaise?: number; perSqftRatePaise?: number; additionalChargePaise?: number; conditions?: { flatType?: string | string[] | "any" | null; areaBasis?: "carpet" | "builtup" | null; areaMin?: number | null; areaMax?: number | null; parkingAvailable?: boolean | "any" | null } };
+type PricingVersion = { _id?: string; name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null };
+type PricingPlanDetail = { plan: { _id: string; name: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null }; currentVersion?: PricingVersion | null; activeVersion?: PricingVersion | null; draftVersion?: PricingVersion | null };
+type PricingMutationResponse = { plan: PricingPlanDetail };
 type QuickRuleForm = {
   name: string;
   bhkType: string;
@@ -153,6 +158,7 @@ export default function SocietyManagementPage() {
   const [flatMaintenanceRentalPercent, setFlatMaintenanceRentalPercent] = useState("10");
 
   const [rates, setRates] = useState<Rate[]>([]);
+  const [pricingRules, setPricingRules] = useState<PricingRule[]>([]);
   const [rateInputs, setRateInputs] = useState<Record<string, string>>({});
   const [savingRates, setSavingRates] = useState(false);
   const [rateBhkPreset, setRateBhkPreset] = useState<string>("2 BHK");
@@ -191,6 +197,16 @@ export default function SocietyManagementPage() {
       const activePlan = pricing.plans.find((plan) => plan.status === "active");
       setHasActivePricingPlan(Boolean(activePlan));
       setActivePricingPlanId(activePlan?._id ?? "");
+      if (activePlan?._id) {
+        try {
+          const detail = await apiFetch<{ activeVersion?: { rules?: PricingRule[] }; currentVersion?: { rules?: PricingRule[] } }>(`/admin/maintenance/pricing/${activePlan._id}`);
+          setPricingRules(detail.activeVersion?.rules ?? detail.currentVersion?.rules ?? []);
+        } catch {
+          setPricingRules([]);
+        }
+      } else {
+        setPricingRules([]);
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not load society management.");
     } finally {
@@ -443,6 +459,19 @@ export default function SocietyManagementPage() {
     return counts;
   }, {});
 
+  function selectMaintenanceRate(selection: MaintenanceRateSelection) {
+    setQuickRule((current) => ({
+      ...current,
+      name: `${selection.propertyType} ${selection.area.toLocaleString("en-IN")} sq. ft. ${selection.parking === "yes" ? "with parking" : "without parking"}`,
+      bhkType: selection.propertyType,
+      areaBasis: selection.areaBasis,
+      areaMin: String(selection.area),
+      areaMax: String(selection.area),
+      parking: selection.parking,
+    }));
+    setNotice("Combination selected. Enter the amount below and save the maintenance rule.");
+  }
+
   async function saveAllRates() {
     const entries = BHK_PRESETS.map((bhkType) => ({ bhkType, amount: rateInputs[bhkType]?.trim() ?? "" })).filter(
       (entry) => entry.amount !== "",
@@ -519,7 +548,7 @@ export default function SocietyManagementPage() {
     setNotice("");
     try {
       if (!activePricingPlanId) {
-        const created = await apiFetch<{ plan: any }>("/admin/maintenance/pricing", {
+        const created = await apiFetch<PricingMutationResponse>("/admin/maintenance/pricing", {
           method: "POST",
           body: {
             name: "Society maintenance rules",
@@ -550,7 +579,7 @@ export default function SocietyManagementPage() {
         const versionId = created.plan.draftVersion?._id ?? created.plan.currentVersion?._id;
         await apiFetch(`/admin/maintenance/pricing/${planId}/activate`, { method: "POST", body: versionId ? { versionId } : {} });
       } else {
-        const detail = await apiFetch<any>(`/admin/maintenance/pricing/${activePricingPlanId}`);
+        const detail = await apiFetch<PricingPlanDetail>(`/admin/maintenance/pricing/${activePricingPlanId}`);
         const source = detail.draftVersion ?? detail.activeVersion ?? detail.currentVersion;
         const rental = source?.rentalSurcharge ?? {
           enabled: false,
@@ -561,7 +590,7 @@ export default function SocietyManagementPage() {
           effectiveFrom,
           effectiveTo: null,
         };
-        const updated = await apiFetch<{ plan: any }>(`/admin/maintenance/pricing/${activePricingPlanId}`, {
+        const updated = await apiFetch<PricingMutationResponse>(`/admin/maintenance/pricing/${activePricingPlanId}`, {
           method: "PATCH",
           body: {
             version: {
@@ -1169,6 +1198,13 @@ export default function SocietyManagementPage() {
                   <div className="rounded-lg border border-border/60 bg-card px-3 py-2 text-[11px] text-muted-foreground"><span className="font-medium text-foreground">Rented flats</span><br />Optional percentage surcharge</div>
                 </div>
               </div>
+              <MaintenanceRateSelector
+                flats={hierarchy.flatMap((building) => building.wings.flatMap((wing) => wing.flats))}
+                propertyTypes={[...BHK_PRESETS]}
+                rules={pricingRules}
+                legacyRates={rates.filter((rate) => rate.scope === "society")}
+                onSelect={selectMaintenanceRate}
+              />
               <section className="mb-5 rounded-xl border border-border/70 bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
