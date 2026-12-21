@@ -32,10 +32,16 @@ export async function GET(
     const ownerFilter: Record<string, unknown> = canManageSociety(
       context.membershipRole
     )
-      ? { _id: id, societyId: context.societyId }
-      : { _id: id, userId: context.auth.userId, societyId: context.societyId };
+      ? { societyId: context.societyId }
+      : { userId: context.auth.userId, societyId: context.societyId };
 
-    const maintenance = await Maintenance.findOne(ownerFilter).lean();
+    // Links can originate from either a maintenance row or an issued Bill.
+    // Supporting both keeps resident notifications and admin bill tables on
+    // the same invoice URL without exposing another lookup endpoint.
+    const maintenance = await Maintenance.findOne({
+      ...ownerFilter,
+      $or: [{ _id: id }, { billId: id }],
+    }).lean();
 
     if (!maintenance) {
       return apiError("Invoice not found.", 404);

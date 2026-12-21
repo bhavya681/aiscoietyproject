@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Building2,
@@ -19,6 +20,7 @@ import BackButton from "@/app/components/ui/BackButton";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import type { SocietySummary } from "@/app/lib/types";
+import { clearProfileCache } from "@/app/lib/profileCache";
 
 type CurrentSociety = {
   _id: string;
@@ -71,6 +73,7 @@ const INPUT_CLASS =
   "h-10 w-full rounded-[10px] border border-input bg-card px-3.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/10";
 
 export default function SocietiesPage() {
+  const router = useRouter();
   const [societies, setSocieties] = useState<SocietySummary[]>([]);
   const [activeSocietyId, setActiveSocietyId] = useState<string | null>(null);
   const [current, setCurrent] = useState<CurrentSociety | null>(null);
@@ -186,7 +189,10 @@ export default function SocietiesPage() {
         body: { societyId },
       });
 
-      window.location.reload();
+      clearProfileCache();
+      window.dispatchEvent(new CustomEvent("societyai:profile-changed"));
+      await load();
+      router.replace("/dashboard");
     } catch (caught) {
       setError(
         caught instanceof Error ? caught.message : "Could not switch society."

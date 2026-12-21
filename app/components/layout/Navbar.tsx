@@ -22,7 +22,7 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-border/70 bg-background/85 px-4 backdrop-blur-xl lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 min-w-0 items-center justify-between gap-2 border-b border-border/70 bg-background/85 px-3 backdrop-blur-xl lg:hidden sm:px-4">
         <div className="flex min-w-0 items-center gap-2.5">
           <button
             type="button"
@@ -38,7 +38,7 @@ export default function Navbar({ user, role, isPlatformAdmin }: NavbarProps) {
           </Link>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 shrink-0 items-center gap-1.5">
           <ModeSwitcher user={user} role={role} isPlatformAdmin={isPlatformAdmin} />
           <NotificationBell />
           <ThemeToggle />

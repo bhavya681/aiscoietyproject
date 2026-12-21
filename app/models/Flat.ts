@@ -24,6 +24,7 @@ const FlatSchema = new mongoose.Schema(
       enum: ["open", "covered", "stilt", "basement", "secured", "other"],
       default: null,
     },
+    parkingNumber: { type: String, trim: true, maxlength: 80, default: null },
     occupancyUpdatedAt: { type: Date, default: null },
     occupancyUpdatedBy: {
       type: mongoose.Schema.Types.ObjectId,

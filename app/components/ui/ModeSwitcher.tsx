@@ -17,7 +17,6 @@ function resolveMode(pathname: string): Mode {
 
 export function ModeSwitcher({
   user: userProp,
-  role,
   isPlatformAdmin,
 }: {
   user?: Profile | null;
@@ -66,7 +65,7 @@ export function ModeSwitcher({
   const active = resolveMode(pathname);
 
   return (
-    <div className="inline-flex max-w-full items-center rounded-xl border border-border/80 bg-muted/40 p-1 shadow-sm">
+    <div className="no-scrollbar inline-flex max-w-[min(52vw,250px)] shrink-0 items-center gap-0.5 overflow-x-auto rounded-xl border border-border/80 bg-muted/40 p-1 shadow-sm">
       {options.map((opt) => {
         const Icon = opt.icon;
         const isActive = active === opt.key;
@@ -78,7 +77,7 @@ export function ModeSwitcher({
               if (!isActive) router.push(opt.href);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-2 sm:px-2.5 py-1.5 text-[11px] font-medium transition-all whitespace-nowrap",
+              "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-medium transition-all whitespace-nowrap",
               isActive
                 ? "bg-card text-foreground shadow-sm ring-1 ring-border/60"
                 : "text-muted-foreground hover:text-foreground"

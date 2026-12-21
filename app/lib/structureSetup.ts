@@ -2,10 +2,12 @@ import type { ClientSession } from "mongoose";
 import Building from "@/app/models/Building";
 import Wing from "@/app/models/Wing";
 import Flat from "@/app/models/Flat";
+import MaintenanceConfiguration from "@/app/models/MaintenanceConfiguration";
 import StructureSetupOperation from "@/app/models/StructureSetupOperation";
 import { connectDB } from "@/app/lib/mongodb";
 import { runInTransaction } from "@/app/lib/dbTransaction";
 import { writeAuditLog } from "@/app/lib/audit";
+import { rupeesToPaise } from "@/app/lib/money";
 
 export const MAX_SETUP_ROWS = 5000;
 
@@ -24,10 +26,18 @@ export type SetupRow = {
   parkingAvailable?: boolean;
   parkingSlots?: number;
   parkingType?: string;
+  parkingNumber?: string;
   ownerName?: string;
   ownerPhone?: string;
   tenantName?: string;
   tenantPhone?: string;
+  maintenanceEnabled?: boolean;
+  maintenanceCalculationType?: "fixed" | "per_sqft";
+  maintenanceAreaBasis?: "carpet" | "builtup";
+  maintenanceAmount?: number | null;
+  maintenanceParkingChargePerSlot?: number | null;
+  maintenanceRentalSurchargePercent?: number | null;
+  maintenanceEffectiveFrom?: string | null;
 };
 
 export type PreviewRow = SetupRow & {
@@ -75,6 +85,14 @@ function numberValue(value: unknown): number | null {
   return Number.isFinite(result) && result >= 0 ? result : null;
 }
 
+function optionalNumber(value: unknown): number | null {
+  return text(value, 40) ? numberValue(value) : null;
+}
+
+function booleanValue(value: unknown): boolean {
+  return /^(1|true|yes|y)$/i.test(text(value, 20));
+}
+
 export function normalizeRows(input: unknown): SetupRow[] {
   if (!Array.isArray(input)) return [];
   return input.slice(0, MAX_SETUP_ROWS + 1).map((raw) => {
@@ -90,6 +108,7 @@ export function normalizeRows(input: unknown): SetupRow[] {
       wingDetails: text(row.wingDetails ?? row["Wing Details"], 500),
       floor: text(row.floor ?? row.floorLabel ?? row.Floor, 30),
       parking: text(row.parking ?? row["Parking Number"], 80),
+      parkingNumber: text(row.parkingNumber ?? row.parking ?? row["Parking Number"], 80) || undefined,
       occupancyStatus: text(row.occupancyStatus ?? row["Occupancy Status"], 30) || "unknown",
       parkingAvailable: /^(1|true|yes|y)$/i.test(text(row.parkingAvailable ?? row["Parking Available"], 20)),
       parkingSlots: numberValue(row.parkingSlots ?? row["Parking Slots"]) ?? 0,
@@ -98,6 +117,13 @@ export function normalizeRows(input: unknown): SetupRow[] {
       ownerPhone: text(row.ownerPhone ?? row["Owner Phone"], 40),
       tenantName: text(row.tenantName ?? row["Tenant Name"], 120),
       tenantPhone: text(row.tenantPhone ?? row["Tenant Phone"], 40),
+      maintenanceEnabled: booleanValue(row.maintenanceEnabled ?? row["Maintenance Enabled"]) || Boolean(text(row.maintenanceAmount ?? row["Maintenance Amount"], 40)),
+      maintenanceCalculationType: text(row.maintenanceCalculationType ?? row["Maintenance Calculation Type"], 20) === "per_sqft" ? "per_sqft" : "fixed",
+      maintenanceAreaBasis: text(row.maintenanceAreaBasis ?? row["Maintenance Area Basis"], 20) === "builtup" ? "builtup" : "carpet",
+      maintenanceAmount: optionalNumber(row.maintenanceAmount ?? row["Maintenance Amount"]),
+      maintenanceParkingChargePerSlot: optionalNumber(row.maintenanceParkingChargePerSlot ?? row["Maintenance Parking Charge"] ?? row["Maintenance Parking Charge Per Slot"]),
+      maintenanceRentalSurchargePercent: optionalNumber(row.maintenanceRentalSurchargePercent ?? row["Maintenance Rental Surcharge"] ?? row["Maintenance Rental Surcharge (%)"]),
+      maintenanceEffectiveFrom: text(row.maintenanceEffectiveFrom ?? row["Maintenance Effective From"], 30) || null,
     };
   });
 }
@@ -175,6 +201,17 @@ export async function previewRows(societyId: string, input: unknown): Promise<{ 
     const duplicate = seen.has(identity);
     seen.add(identity);
     if (duplicate) errors.push("Duplicate row in this upload/setup.");
+    const maintenanceRequested = Boolean(row.maintenanceEnabled || row.maintenanceAmount !== null && row.maintenanceAmount !== undefined);
+    if (maintenanceRequested) {
+      if (row.maintenanceAmount === null || row.maintenanceAmount === undefined || !Number.isFinite(row.maintenanceAmount) || row.maintenanceAmount < 0) errors.push("Maintenance amount must be a non-negative number when maintenance is enabled.");
+      if (row.maintenanceCalculationType === "per_sqft") {
+        const selectedArea = row.maintenanceAreaBasis === "builtup" ? row.builtupArea : row.carpetArea;
+        if (selectedArea === null || selectedArea === undefined || selectedArea <= 0) errors.push(`A ${row.maintenanceAreaBasis} area is required for per-square-foot maintenance.`);
+      }
+      if (row.maintenanceParkingChargePerSlot !== null && row.maintenanceParkingChargePerSlot !== undefined && (!Number.isFinite(row.maintenanceParkingChargePerSlot) || row.maintenanceParkingChargePerSlot < 0)) errors.push("Maintenance parking charge must be non-negative.");
+      if (row.maintenanceRentalSurchargePercent !== null && row.maintenanceRentalSurchargePercent !== undefined && (!Number.isFinite(row.maintenanceRentalSurchargePercent) || row.maintenanceRentalSurchargePercent < 0 || row.maintenanceRentalSurchargePercent > 100)) errors.push("Maintenance rental surcharge must be between 0 and 100%.");
+      if (row.maintenanceEffectiveFrom && Number.isNaN(new Date(row.maintenanceEffectiveFrom).getTime())) errors.push("Maintenance effective date is invalid.");
+    }
     const action: PreviewRow["action"] = errors.length ? (duplicate ? "duplicate" : "invalid") : wingId && flatSet.has(`${wingId}:${key(row.flatNumber)}`) ? "reuse" : "create";
     rows.push({ ...row, rowNumber: index + 1, action, errors });
   }
@@ -198,6 +235,7 @@ export async function executeSetup(operationId: string, societyId: string, actor
   const createdBuildingIds: string[] = [];
   const createdWingIds: string[] = [];
   const createdFlatIds: string[] = [];
+  const createdMaintenanceConfigurationIds: string[] = [];
   let executionSession: ClientSession | null | undefined;
   try {
     const result = await runInTransaction(async (session) => {
@@ -224,10 +262,36 @@ export async function executeSetup(operationId: string, societyId: string, actor
       }
       const flatQuery = Flat.findOne({ societyId, wingId, number: row.flatNumber }); if (session) flatQuery.session(session);
       const existing = await flatQuery;
-      if (existing) { reused += 1; continue; }
-      const flat = new Flat({ societyId, buildingId, wingId, number: row.flatNumber, bhkType: row.bhkType || "2 BHK", carpetArea: row.carpetArea ?? null, builtupArea: row.builtupArea ?? null, occupancyStatus: ["owner_occupied", "rented", "vacant", "unknown"].includes(row.occupancyStatus ?? "") ? row.occupancyStatus : "unknown", parkingAvailable: Boolean(row.parkingAvailable ?? false), parkingSlots: Number(row.parkingSlots ?? 0), parkingType: ["open", "covered", "stilt", "basement", "secured", "other"].includes(row.parkingType ?? "") ? row.parkingType : null, status: "vacant" });
-      await flat.save(session ? { session } : undefined); createdFlatIds.push(String(flat._id)); flatsCreated += 1;
-      await writeAuditLog({ societyId, actorId, action: "flat.created", entityType: "Flat", entityId: String(flat._id), after: { number: flat.number, buildingId, wingId, bhkType: flat.bhkType, source: operation.source } }, session);
+      let flat = existing;
+      if (flat) {
+        reused += 1;
+      } else {
+        flat = new Flat({ societyId, buildingId, wingId, number: row.flatNumber, bhkType: row.bhkType || "2 BHK", carpetArea: row.carpetArea ?? null, builtupArea: row.builtupArea ?? null, occupancyStatus: ["owner_occupied", "rented", "vacant", "unknown"].includes(row.occupancyStatus ?? "") ? row.occupancyStatus : "unknown", parkingAvailable: Boolean(row.parkingAvailable ?? false), parkingSlots: Number(row.parkingSlots ?? 0), parkingType: ["open", "covered", "stilt", "basement", "secured", "other"].includes(row.parkingType ?? "") ? row.parkingType : null, parkingNumber: row.parkingNumber ?? null, status: "vacant" });
+        await flat.save(session ? { session } : undefined); createdFlatIds.push(String(flat._id)); flatsCreated += 1;
+        await writeAuditLog({ societyId, actorId, action: "flat.created", entityType: "Flat", entityId: String(flat._id), after: { number: flat.number, buildingId, wingId, bhkType: flat.bhkType, source: operation.source } }, session);
+      }
+
+      const maintenanceRequested = Boolean(row.maintenanceEnabled || row.maintenanceAmount !== null && row.maintenanceAmount !== undefined);
+      if (maintenanceRequested) {
+        const amountPaise = rupeesToPaise(row.maintenanceAmount ?? 0);
+        const effectiveFrom = row.maintenanceEffectiveFrom ? new Date(row.maintenanceEffectiveFrom) : new Date();
+        const [configuration] = await MaintenanceConfiguration.create([{
+          societyId,
+          scope: "flat",
+          scopeId: flat._id,
+          bhkType: row.bhkType || flat.bhkType || "2 BHK",
+          calculationType: row.maintenanceCalculationType === "per_sqft" ? "per_sqft" : "fixed",
+          areaBasis: row.maintenanceAreaBasis === "builtup" ? "builtup" : "carpet",
+          amountPaise,
+          parkingChargePerSlotPaise: rupeesToPaise(row.maintenanceParkingChargePerSlot ?? 0),
+          rentalSurchargePercent: row.maintenanceRentalSurchargePercent ?? 0,
+          effectiveFrom,
+          effectiveTo: null,
+          configuredBy: actorId,
+        }], { session: session ?? undefined });
+        createdMaintenanceConfigurationIds.push(String(configuration._id));
+        await writeAuditLog({ societyId, actorId, action: "maintenance.configuration.created", entityType: "MaintenanceConfiguration", entityId: String(configuration._id), after: { scope: "flat", scopeId: String(flat._id), bhkType: configuration.bhkType, calculationType: configuration.calculationType, areaBasis: configuration.areaBasis, amountPaise: configuration.amountPaise, source: operation.source } }, session);
+      }
     }
     const output = { buildingsCreated, wingsCreated, flatsCreated, reused, skipped: rows.length - candidates.length };
     await StructureSetupOperation.updateOne({ _id: operationId }, { $set: { status: "completed", result: output, summary: output, completedAt: new Date() } }, session ? { session } : undefined);
@@ -241,6 +305,7 @@ export async function executeSetup(operationId: string, societyId: string, actor
       // created by this operation so a failed fallback cannot leave a partial
       // hierarchy behind or touch pre-existing assignments/billing data.
       if (createdFlatIds.length) await Flat.deleteMany({ _id: { $in: createdFlatIds }, societyId });
+      if (createdMaintenanceConfigurationIds.length) await MaintenanceConfiguration.deleteMany({ _id: { $in: createdMaintenanceConfigurationIds }, societyId });
       if (createdWingIds.length) await Wing.deleteMany({ _id: { $in: createdWingIds }, societyId });
       if (createdBuildingIds.length) await Building.deleteMany({ _id: { $in: createdBuildingIds }, societyId });
     }

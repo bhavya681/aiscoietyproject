@@ -262,6 +262,15 @@
     text-wrap: balance;
   }
 
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   /* Editorial typography tracking */
   .tracking-tighter-editorial {
     letter-spacing: -0.04em;

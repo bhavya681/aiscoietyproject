@@ -50,6 +50,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     parkingAvailable: Boolean(item.parkingAvailable ?? false),
     parkingSlots: Number.isInteger(item.parkingSlots) && item.parkingSlots >= 0 ? item.parkingSlots : 0,
     parkingType: parkingTypes.includes(item.parkingType) ? item.parkingType : null,
+    parkingNumber: typeof item.parkingNumber === "string" && item.parkingNumber.trim() ? item.parkingNumber.trim() : null,
     status: "vacant",
   }));
   try {

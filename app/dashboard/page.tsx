@@ -15,6 +15,7 @@ import AppShell from "../components/layout/AppShell";
 import MaintenanceCard from "../components/dashboard/MaintenanceCard";
 import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
+import { SkeletonBlock } from "@/app/components/ui/LoadingSkeleton";
 import { apiFetch } from "@/app/lib/api";
 import {
   formatCurrency,
@@ -329,12 +330,17 @@ function Metric({
         <span className={`h-1.5 w-1.5 rounded-full ${dotClasses}`} />
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
       </div>
-      <p className="mt-2.5 truncate text-[23px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">
-        {loading ? "" : value}
-      </p>
-      <p className="mt-1.5 truncate text-[11px] text-muted-foreground">
-        {loading ? "Loading account details..." : detail}
-      </p>
+      {loading ? (
+        <>
+          <SkeletonBlock className="mt-2.5 h-7 w-28" />
+          <SkeletonBlock className="mt-2 h-3 w-32" />
+        </>
+      ) : (
+        <>
+          <p className="mt-2.5 truncate text-[23px] font-semibold tracking-[-0.03em] text-foreground tabular-nums">{value}</p>
+          <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{detail}</p>
+        </>
+      )}
     </div>
   );
 }

@@ -32,6 +32,7 @@ import ThemeToggle from "@/app/components/ui/ThemeToggle";
 import { cn } from "@/app/lib/utils";
 import { Logo } from "@/app/components/ui/Logo";
 import { clearProfileCache } from "@/app/lib/profileCache";
+import { useSidebarScroll } from "./useSidebarScroll";
 
 const WORKSPACE_NAVIGATION = [
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -103,18 +104,37 @@ const SOCIETY_NAVIGATION = [
 
 function isActive(pathname: string, href: string, search: string) {
   const [baseHref, query] = href.split("?");
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const normalizedBase = baseHref.replace(/\/+$/, "") || "/";
   if (query) {
-    return pathname === baseHref && new URLSearchParams(search).toString().includes(query);
+    if (normalizedPath !== normalizedBase) return false;
+    const expected = new URLSearchParams(query);
+    const actual = new URLSearchParams(search);
+    return [...expected.entries()].every(([key, value]) => actual.get(key) === value);
   }
 
   if (baseHref === "/maintenance") {
     return (
-      pathname === "/maintenance" ||
-      pathname.startsWith("/maintenance/invoice")
+      normalizedPath === "/maintenance" ||
+      normalizedPath.startsWith("/maintenance/invoice")
     );
   }
 
-  return pathname === baseHref || pathname.startsWith(`${baseHref}/`);
+  return normalizedPath === normalizedBase || normalizedPath.startsWith(`${normalizedBase}/`);
+}
+
+function activeHrefForItems(
+  items: ReadonlyArray<{ href: string }>,
+  pathname: string,
+  search: string,
+) {
+  return items
+    .filter((item) => isActive(pathname, item.href, search))
+    .sort((left, right) => right.href.length - left.href.length)[0]?.href;
+}
+
+function sidebarStorageKey(user?: Profile | null, isPlatformAdmin?: boolean) {
+  return `societyai:sidebar:${isPlatformAdmin ? "platform" : "society"}:${user?.activeSocietyId ?? "none"}:${user?.activeSociety?.role ?? "resident"}`;
 }
 
 type SidebarProps = {
@@ -129,6 +149,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const committeeItems = committeeNavigation(societyRole);
+  const navRef = useSidebarScroll({ storageKey: sidebarStorageKey(user, isPlatformAdmin) });
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("societyai:sidebar-collapsed") === "true";
@@ -175,7 +196,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
 
       <SocietySwitcher user={user} collapsed={collapsed} />
 
-      <nav className="flex-1 overflow-y-auto px-2.5 py-4">
+      <nav ref={navRef} className="flex-1 overflow-y-auto px-2.5 py-4" aria-label="Application navigation">
         <NavGroup
           label="Workspace"
           items={WORKSPACE_NAVIGATION}
@@ -368,6 +389,8 @@ function NavGroup({
   search: string;
   collapsed: boolean;
 }) {
+  const activeHref = activeHrefForItems(items, pathname, search);
+
   return (
     <div>
       {!collapsed && (
@@ -379,7 +402,7 @@ function NavGroup({
       <div className="space-y-0.5">
         {items.map((item) => {
           const Icon = item.icon;
-          const active = isActive(pathname, item.href, search);
+          const active = item.href === activeHref;
 
           return (
             <Link
@@ -390,9 +413,11 @@ function NavGroup({
                 "group flex h-9 items-center gap-2.5 rounded-[9px] px-2.5 text-[13px] font-medium transition-colors",
                 collapsed && "justify-center px-0",
                 active
-                  ? "bg-accent text-accent-foreground"
+                  ? "relative bg-accent font-semibold text-accent-foreground before:absolute before:bottom-2 before:left-0 before:top-2 before:w-0.5 before:rounded-full before:bg-primary"
                   : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
               )}
+              aria-current={active ? "page" : undefined}
+              data-sidebar-active={active ? "true" : undefined}
             >
               <Icon
                 className={cn(
@@ -438,13 +463,6 @@ function SidebarAccount({
       router.refresh();
     }
   }
-
-  const initials = (user?.name || "R")
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
 
   if (collapsed) {
     return (
@@ -541,6 +559,10 @@ export function MobileSidebar({
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const committeeItems = committeeNavigation(societyRole);
+  const navRef = useSidebarScroll({
+    storageKey: sidebarStorageKey(user, isPlatformAdmin),
+    open,
+  });
   const groups = [
     { label: "Workspace", items: WORKSPACE_NAVIGATION },
     { label: "Your account", items: SUPPORT_NAVIGATION },
@@ -591,8 +613,10 @@ export function MobileSidebar({
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-3">
-          {groups.map((group, index) => (
+        <nav ref={navRef} className="flex-1 overflow-y-auto p-3" aria-label="Application navigation">
+          {groups.map((group, index) => {
+            const activeHref = activeHrefForItems(group.items, pathname, searchParams.toString());
+            return (
             <div key={group.label} className={index > 0 ? "mt-5" : ""}>
               <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.12em] text-muted-foreground/70">
                 {group.label}
@@ -600,34 +624,32 @@ export function MobileSidebar({
 
               <div className="space-y-0.5">
                 {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isActive(pathname, item.href, searchParams.toString());
+                    const Icon = item.icon;
+                    const active = item.href === activeHref;
 
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={onClose}
-                      className={cn(
-                        "flex h-10 items-center gap-3 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors",
-                        active
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                      )}
-                    >
-                      <Icon
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={onClose}
                         className={cn(
-                          "h-4 w-4",
-                          active ? "text-primary" : "text-muted-foreground"
+                          "flex h-10 items-center gap-3 rounded-[10px] px-2.5 text-[13px] font-medium transition-colors",
+                          active
+                            ? "relative bg-accent font-semibold text-accent-foreground before:absolute before:bottom-2 before:left-0 before:top-2 before:w-0.5 before:rounded-full before:bg-primary"
+                            : "text-muted-foreground hover:bg-muted hover:text-foreground"
                         )}
-                      />
-                      <span className="flex-1">{item.name}</span>
-                    </Link>
-                  );
-                })}
+                        aria-current={active ? "page" : undefined}
+                        data-sidebar-active={active ? "true" : undefined}
+                      >
+                        <Icon className={cn("h-4 w-4", active ? "text-primary" : "text-muted-foreground")} />
+                        <span className="flex-1">{item.name}</span>
+                      </Link>
+                    );
+                  })}
               </div>
             </div>
-          ))}
+            );
+          })}
         </nav>
 
         <SidebarAccount

@@ -721,7 +721,7 @@ export default function BillingPanel({
                   <th className="px-5 py-3">Due</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Reason</th>
-                  <th className="px-5 py-3 text-right">Action</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60 text-[13px]">
@@ -734,7 +734,13 @@ export default function BillingPanel({
                     <td className="px-5 py-3.5 text-muted-foreground">{formatDate(bill.dueDate)}</td>
                     <td className="px-5 py-3.5"><StatusBadge variant={billVariant(bill.status)} size="sm">{bill.status}</StatusBadge></td>
                     <td className="px-5 py-3.5 text-muted-foreground max-w-[220px] truncate" title={bill.reason || ""}>{bill.reason || ""}</td>
-                    <td className="px-5 py-3.5 text-right"><button type="button" onClick={(e) => { e.stopPropagation(); openEdit(bill); }} className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted">Edit</button></td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Link href={`/maintenance/invoice/${bill._id}`} onClick={(event) => event.stopPropagation()} className="rounded-md border border-primary/30 px-2.5 py-1.5 text-[11px] font-medium text-primary hover:bg-primary/10">Invoice</Link>
+                        <a href={`/api/maintenance/invoice/${bill._id}/pdf`} onClick={(event) => event.stopPropagation()} className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted">PDF</a>
+                        <button type="button" onClick={(e) => { e.stopPropagation(); openEdit(bill); }} className="rounded-md border border-border px-2.5 py-1.5 text-[11px] font-medium text-foreground hover:bg-muted">Edit</button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

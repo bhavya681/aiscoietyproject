@@ -38,6 +38,7 @@ type PricingRule = { _id?: string; name?: string; priority?: number; enabled?: b
 type PricingVersion = { _id?: string; name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null };
 type PricingPlanDetail = { plan: { _id: string; name: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null }; currentVersion?: PricingVersion | null; activeVersion?: PricingVersion | null; draftVersion?: PricingVersion | null };
 type PricingMutationResponse = { plan: PricingPlanDetail };
+type GeneratedFlatBill = { billId: string; flat: string; amountPaise: number };
 type QuickRuleForm = {
   name: string;
   bhkType: string;
@@ -174,6 +175,7 @@ export default function SocietyManagementPage() {
   const [sendPeriod, setSendPeriod] = useState(() => new Date().toISOString().slice(0, 7));
   const [sendDueDate, setSendDueDate] = useState(() => new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   const [sendingBills, setSendingBills] = useState(false);
+  const [generatedBills, setGeneratedBills] = useState<GeneratedFlatBill[]>([]);
   const [maintenancePricingMode, setMaintenancePricingMode] = useState<"rules" | "bhk">("rules");
   const [hasActivePricingPlan, setHasActivePricingPlan] = useState(false);
   const [activePricingPlanId, setActivePricingPlanId] = useState("");
@@ -641,7 +643,7 @@ export default function SocietyManagementPage() {
     setError("");
     setNotice("");
     try {
-      const result = await apiFetch<{ created: unknown[]; skipped: string[] }>("/billing/generate-flats", {
+      const result = await apiFetch<{ created: GeneratedFlatBill[]; skipped: string[] }>("/billing/generate-flats", {
         method: "POST",
         body: {
           billingPeriod: sendPeriod,
@@ -652,6 +654,7 @@ export default function SocietyManagementPage() {
       });
       const createdCount = result.created?.length ?? 0;
       const skipped = result.skipped ?? [];
+      setGeneratedBills(result.created ?? []);
       setNotice(
         `Bills sent to ${createdCount} flat(s) for ${sendPeriod}.${skipped.length > 0 ? ` Skipped: ${skipped.join(", ")}.` : ""}`,
       );
@@ -1318,6 +1321,23 @@ export default function SocietyManagementPage() {
                 </button>
               </div>
               <p className="mt-2 text-[11px] text-muted-foreground">Tip: keep the due date on or after today so the rates you just saved apply.</p>
+              {generatedBills.length > 0 && (
+                <div className="mt-4 rounded-xl border border-border/70 bg-card p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-foreground">Invoices generated in this run</p>
+                    <Link href="/maintenance/history" className="text-[11px] font-medium text-primary underline underline-offset-2">Open invoice history</Link>
+                  </div>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    {generatedBills.slice(0, 12).map((bill) => (
+                      <div key={bill.billId} className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2">
+                        <div><p className="text-xs font-medium text-foreground">Flat {bill.flat}</p><p className="text-[11px] text-muted-foreground">₹{(bill.amountPaise / 100).toLocaleString("en-IN")}</p></div>
+                        <div className="flex gap-2 text-[11px]"><Link href={`/maintenance/invoice/${bill.billId}`} className="font-medium text-primary hover:underline">View</Link><a href={`/api/maintenance/invoice/${bill.billId}/pdf`} className="font-medium text-muted-foreground hover:text-foreground">PDF</a></div>
+                      </div>
+                    ))}
+                  </div>
+                  {generatedBills.length > 12 && <p className="mt-2 text-[11px] text-muted-foreground">Showing the first 12 invoices. Use invoice history for the complete list.</p>}
+                </div>
+              )}
             </section>
           </div>
         )}

@@ -82,6 +82,7 @@ export async function POST(request: NextRequest) {
           ? (body.parkingSlots as number)
           : 0,
       parkingType,
+      parkingNumber: typeof body.parkingNumber === "string" && body.parkingNumber.trim() ? body.parkingNumber.trim() : null,
       status: typeof body.status === "string" ? body.status : "vacant",
     });
 

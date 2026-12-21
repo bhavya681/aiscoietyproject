@@ -25,6 +25,7 @@ import {
 
 import { cn } from "@/app/lib/utils";
 import { ModeSwitcher } from "@/app/components/ui/ModeSwitcher";
+import { useSidebarScroll } from "@/app/components/layout/useSidebarScroll";
 
 const NAV_ITEMS = [
   { href: "/main-admin", label: "Dashboard", icon: LayoutDashboard },
@@ -45,8 +46,10 @@ const NAV_ITEMS = [
 ] as const;
 
 function isActivePath(pathname: string, href: string) {
-  if (href === "/main-admin") return pathname === href;
-  return pathname === href || pathname.startsWith(href + "/");
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const normalizedHref = href.replace(/\/+$/, "") || "/";
+  if (normalizedHref === "/main-admin") return normalizedPath === normalizedHref;
+  return normalizedPath === normalizedHref || normalizedPath.startsWith(normalizedHref + "/");
 }
 
 export default function MainAdminLayout({
@@ -59,11 +62,13 @@ export default function MainAdminLayout({
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
-    setMobileOpen(false);
+    const timer = window.setTimeout(() => setMobileOpen(false), 0);
+    return () => window.clearTimeout(timer);
   }, [pathname]);
 
   const activeLabel =
     NAV_ITEMS.find((i) => isActivePath(pathname, i.href))?.label || "Website Admin";
+  const sidebarScrollRef = useSidebarScroll({ storageKey: "societyai:sidebar:platform" });
 
   return (
     <div className="min-h-screen bg-background">
@@ -113,7 +118,7 @@ export default function MainAdminLayout({
           </div>
         </div>
 
-        <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main admin navigation">
+        <nav ref={sidebarScrollRef} className="flex-1 overflow-y-auto px-3 py-4" aria-label="Main admin navigation">
           <div className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const active = isActivePath(pathname, item.href);
@@ -125,10 +130,12 @@ export default function MainAdminLayout({
                   className={cn(
                     "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors",
                     active
-                      ? "bg-primary/10 text-primary"
+                      ? "relative bg-primary/10 font-semibold text-primary before:absolute before:bottom-2 before:left-0 before:top-2 before:w-0.5 before:rounded-full before:bg-primary"
                       : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     collapsed && "lg:justify-center lg:px-2"
                   )}
+                  aria-current={active ? "page" : undefined}
+                  data-sidebar-active={active ? "true" : undefined}
                 >
                   <item.icon className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
                   <span className={cn("truncate", collapsed && "lg:hidden")}>{item.label}</span>
