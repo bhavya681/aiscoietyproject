@@ -15,7 +15,6 @@ import Membership, {
   type MembershipStatus,
 } from "@/app/models/Membership";
 import Bill from "@/app/models/Bill";
-import Flat from "@/app/models/Flat";
 import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 import Maintenance from "@/app/models/Maintenance";
 import MaintenancePricingPlan from "@/app/models/MaintenancePricingPlan";
@@ -125,11 +124,13 @@ function isDuplicateKeyError(error: unknown): boolean {
 async function duplicateReason(
   input: GenerateBillsInput,
   member: EligibleMember,
+  flatId: string,
   session: ClientSession | null
 ): Promise<string | null> {
   const billQuery = Bill.exists({
     societyId: input.societyId,
     userId: member.userId,
+    flatId,
     billingPeriod: input.billingPeriod,
   });
   const duplicateBill = session
@@ -148,6 +149,7 @@ async function duplicateReason(
   const maintenanceQuery = Maintenance.exists({
     societyId: input.societyId,
     userId: member.userId,
+    flatId,
     dueDate: { $gte: periodStart, $lt: periodEnd },
   });
   const legacyMaintenance = session
@@ -334,111 +336,61 @@ export async function generateBills(
     .populate("userId", "name email")
     .lean()) as unknown as MembershipRow[];
 
-  const eligible: EligibleMember[] = [];
-  const skipped: SkippedMember[] = [];
-
+  const userById = new Map<string, {
+    membershipId: string;
+    name: string;
+    email: string;
+    role: MembershipRole;
+  }>();
   for (const membership of membershipRows) {
     const user = membership.userId;
-
-    if (!user || typeof user === "string") {
-      skipped.push({
-        membershipId: String(membership._id),
-        reason: "Member account not found.",
-      });
-      continue;
-    }
-
-    eligible.push({
-      userId: String(user._id),
+    if (!user || typeof user === "object" === false) continue;
+    const u = user as { _id: unknown; name: string; email: string };
+    userById.set(String(u._id), {
       membershipId: String(membership._id),
-      name: user.name,
-      email: user.email,
-      flat: membership.flat ?? "",
+      name: u.name,
+      email: u.email,
       role: membership.role,
     });
   }
 
-  const foundUserIds = new Set(eligible.map((member) => member.userId));
+  const skipped: SkippedMember[] = [];
+  const allowedUserIds = input.userIds
+    ? new Set(input.userIds.filter((id): id is string => typeof id === "string"))
+    : null;
 
-  for (const userId of input.userIds ?? []) {
-    if (!foundUserIds.has(userId)) {
-      skipped.push({ userId, reason: "Not an active member of this society." });
+  if (allowedUserIds) {
+    for (const userId of allowedUserIds) {
+      if (!userById.has(userId)) {
+        skipped.push({ userId, reason: "Not an active member of this society." });
+      }
     }
   }
 
   const associations = await FlatMemberAssociation.find({
     societyId: input.societyId,
     status: "approved",
+    ...(allowedUserIds ? { userId: { $in: [...allowedUserIds] } } : {}),
   })
     .sort({ isPrimary: -1, createdAt: 1 })
     .populate("flatId")
     .lean();
-  const primaryByUser = new Map<string, any>();
-  for (const association of associations) {
-    const userId = String(association.userId);
-    const existing = primaryByUser.get(userId);
-    if (!existing || association.isPrimary) primaryByUser.set(userId, association);
-  }
 
   const pricingDate = input.pricingDate ?? new Date(`${input.billingPeriod}-01T00:00:00.000Z`);
   const planned: PlannedMember[] = [];
 
-  for (const member of eligible) {
-    let flatDoc: any = null;
-    let associationId: string | null = null;
+  for (const association of associations) {
+    const flatDoc = association.flatId as { _id: unknown; number?: string } | null;
+    if (!flatDoc) continue;
 
-    const association = primaryByUser.get(member.userId) ?? null;
-    if (association) {
-      associationId = String(association._id);
-      flatDoc = association.flatId;
-      if (flatDoc && typeof flatDoc === "object" === false) {
-        flatDoc = await Flat.findById(flatDoc).lean();
-      }
-    }
+    const userInfo = userById.get(String(association.userId));
+    if (!userInfo) continue;
 
-    if (!flatDoc) {
-      if (!member.flat) {
-        skipped.push({
-          userId: member.userId,
-          name: member.name,
-          reason: "No flat is assigned to this member.",
-        });
-        continue;
-      }
-      const flats = await Flat.find({
-        societyId: input.societyId,
-        number: member.flat,
-        active: { $ne: false },
-      })
-        .select("_id number")
-        .lean();
-      if (flats.length === 0) {
-        skipped.push({
-          userId: member.userId,
-          name: member.name,
-          reason: `Flat "${member.flat}" was not found.`,
-        });
-        continue;
-      }
-      if (flats.length > 1) {
-        skipped.push({
-          userId: member.userId,
-          name: member.name,
-          reason: `Flat "${member.flat}" matches multiple flats. Assign a primary flat association.`,
-        });
-        continue;
-      }
-      flatDoc = flats[0];
-    }
+    const userId = String(association.userId);
+    const flatId = String(flatDoc._id);
+    const flatNumber = String(flatDoc.number ?? "");
 
-    if (!flatDoc) {
-      skipped.push({
-        userId: member.userId,
-        name: member.name,
-        reason: "The flat for this member could not be loaded.",
-      });
-      continue;
-    }
+    if (allowedUserIds && !allowedUserIds.has(userId)) continue;
 
     let amountPaise = input.amountPaise;
     let pricing: PlannedMember["pricing"] = null;
@@ -451,17 +403,17 @@ export async function generateBills(
       );
       if (!resolution) {
         skipped.push({
-          userId: member.userId,
-          name: member.name,
-          reason: `No active pricing plan covers Flat ${flatDoc.number} for ${input.billingPeriod}.`,
+          userId,
+          name: userInfo.name,
+          reason: `No active pricing plan covers Flat ${flatNumber} for ${input.billingPeriod}.`,
         });
         continue;
       }
       if (resolution.calculation.status === "no_match") {
         skipped.push({
-          userId: member.userId,
-          name: member.name,
-          reason: `No pricing rule matched Flat ${flatDoc.number}; flagged for admin review.`,
+          userId,
+          name: userInfo.name,
+          reason: `No pricing rule matched Flat ${flatNumber}; flagged for admin review.`,
         });
         continue;
       }
@@ -477,10 +429,15 @@ export async function generateBills(
     }
 
     planned.push({
-      ...member,
+      userId,
+      membershipId: userInfo.membershipId,
+      name: userInfo.name,
+      email: userInfo.email,
+      flat: flatNumber,
+      role: userInfo.role,
       amountPaise,
-      flatId: String(flatDoc._id),
-      associationId,
+      flatId,
+      associationId: String(association._id),
       pricing,
     });
   }
@@ -490,7 +447,7 @@ export async function generateBills(
       const previewEligible: PlannedMember[] = [];
 
       for (const member of planned) {
-        const reason = await duplicateReason(input, member, session);
+      const reason = await duplicateReason(input, member, member.flatId!, session);
 
         if (reason) {
           skipped.push({
@@ -534,7 +491,7 @@ export async function generateBills(
     const created: GeneratedBill[] = [];
 
 for (const member of planned) {
-      const reason = await duplicateReason(input, member, session);
+      const reason = await duplicateReason(input, member, member.flatId!, session);
 
       if (reason) {
         skipped.push({
@@ -556,6 +513,8 @@ for (const member of planned) {
               societyId: input.societyId,
               userId: member.userId,
               membershipId: member.membershipId,
+              flatId: member.flatId,
+              associationId: member.associationId,
               flat: member.flat,
               billNumber: buildBillNumber(
                 input.societySlug,

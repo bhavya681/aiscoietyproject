@@ -23,6 +23,13 @@ function statusVariant(status: MaintenanceRecord["status"]) {
   return "warning" as const;
 }
 
+function flatLabel(record: MaintenanceRecord): string | null {
+  const parts = [record.buildingName, record.wingName, record.flatNumber].filter(
+    (part): part is string => Boolean(part)
+  );
+  return parts.length ? parts.join(" · ") : null;
+}
+
 export default function HistoryTable({ history }: HistoryTableProps) {
   if (!history.length) {
     return (
@@ -60,6 +67,7 @@ export default function HistoryTable({ history }: HistoryTableProps) {
             <thead>
               <tr className="border-b border-border/70 bg-muted/30 text-[11px] font-medium text-muted-foreground">
                 <th className="px-5 py-3">Due date</th>
+                <th className="px-5 py-3">Flat</th>
                 <th className="px-5 py-3">Amount</th>
                 <th className="px-5 py-3">Paid date</th>
                 <th className="px-5 py-3">Method</th>
@@ -76,6 +84,9 @@ export default function HistoryTable({ history }: HistoryTableProps) {
                 >
                   <td className="px-5 py-3.5 text-muted-foreground">
                     {formatDate(record.dueDate)}
+                  </td>
+                  <td className="px-5 py-3.5 text-muted-foreground">
+                    {flatLabel(record) ?? "—"}
                   </td>
                   <td className="px-5 py-3.5 font-medium text-foreground tabular-nums">
                     {formatCurrency(
@@ -121,6 +132,7 @@ export default function HistoryTable({ history }: HistoryTableProps) {
           >
             <div className="flex items-center justify-between gap-3">
               <p className="text-[11px] text-muted-foreground">
+                {flatLabel(record) ? `${flatLabel(record)} · ` : null}
                 Due {formatDate(record.dueDate)}
               </p>
               <StatusBadge variant={statusVariant(record.status)} size="sm">

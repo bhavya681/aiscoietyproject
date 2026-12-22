@@ -91,6 +91,11 @@ export type MaintenanceRecord = {
   paidAt?: string | null;
   paymentMethod?: string | null;
   createdAt?: string;
+  /** Flat this maintenance belongs to (populated when viewing all flats). */
+  flatId?: string | null;
+  flatNumber?: string | null;
+  buildingName?: string | null;
+  wingName?: string | null;
 };
 
 export type Invoice = {

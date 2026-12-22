@@ -32,38 +32,107 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
-    const activeFlatId = context.account.activeFlatId;
-    const activeFlatApproved = activeFlatId
-      ? await FlatMemberAssociation.exists({
-          societyId: context.societyId,
-          userId: context.auth.userId,
-          flatId: activeFlatId,
-          status: "approved",
-        })
-      : false;
+    // Every approved flat the user belongs to counts toward their pending dues,
+    // so a resident with multiple flats in the same society sees all of them.
+    const associations = await FlatMemberAssociation.find({
+      societyId: context.societyId,
+      userId: context.auth.userId,
+      status: "approved",
+    })
+      .populate({
+        path: "flatId",
+        populate: [
+          { path: "buildingId", select: "name" },
+          { path: "wingId", select: "name" },
+        ],
+      })
+      .lean();
+
+    const flatIds = associations
+      .map((item) => item.flatId && typeof item.flatId === "object"
+        ? (item.flatId as { _id: unknown })._id
+        : item.flatId)
+      .filter(Boolean);
 
     const maintenance = await Maintenance.find({
       userId: context.auth.userId,
       societyId: context.societyId,
       status: { $in: ["pending", "overdue"] },
-      ...(activeFlatApproved ? { flatId: activeFlatId } : {}),
+      ...(flatIds.length ? { flatId: { $in: flatIds } } : {}),
     })
+      .populate({
+        path: "flatId",
+        populate: [
+          { path: "buildingId", select: "name" },
+          { path: "wingId", select: "name" },
+        ],
+      })
       .sort({ dueDate: 1 })
       .lean();
 
-    const totalPending = maintenance.reduce(
+    const flatById = new Map(
+      associations.map((item) => [
+        item.flatId && typeof item.flatId === "object"
+          ? String((item.flatId as { _id: unknown })._id)
+          : String(item.flatId),
+        item.flatId,
+      ])
+    );
+
+    const records = maintenance.map((record) => {
+      const flat =
+        record.flatId && typeof record.flatId === "object"
+          ? record.flatId
+          : flatById.get(String(record.flatId));
+      const building = flat?.buildingId
+        ? typeof flat.buildingId === "object"
+          ? String((flat.buildingId as { name?: string }).name ?? "")
+          : ""
+        : "";
+      const wing = flat?.wingId
+        ? typeof flat.wingId === "object"
+          ? String((flat.wingId as { name?: string }).name ?? "")
+          : ""
+        : "";
+
+      return {
+        _id: String(record._id),
+        userId: String(record.userId),
+        monthlyAmount: Number(record.monthlyAmount ?? 0),
+        pendingAmount: Number(record.pendingAmount ?? 0),
+        dueDate: record.dueDate ? record.dueDate.toISOString() : "",
+        status: (record.status ?? "pending") as "pending" | "paid" | "overdue",
+        paidAt: record.paidAt ? record.paidAt.toISOString() : null,
+        paymentMethod: record.paymentMethod ?? null,
+        createdAt: record.createdAt ? record.createdAt.toISOString() : null,
+        flatId: record.flatId && typeof record.flatId === "object"
+          ? String((record.flatId as { _id: unknown })._id)
+          : record.flatId
+          ? String(record.flatId)
+          : null,
+        flatNumber:
+          typeof record.flatId === "object" && record.flatId && "number" in record.flatId
+            ? String((record.flatId as { number?: string }).number ?? "")
+            : null,
+        buildingName: building || null,
+        wingName: wing || null,
+      };
+    });
+
+    const totalPending = records.reduce(
       (total, record) => total + record.pendingAmount,
       0
     );
 
-    const nextDue = maintenance[0]?.dueDate ?? null;
+    const nextDue = records[0]?.dueDate ?? null;
+    const monthlyAmount = records[0]?.monthlyAmount ?? 0;
 
     return apiSuccess(
       {
         totalPending,
-        monthlyAmount: maintenance[0]?.monthlyAmount ?? 0,
+        monthlyAmount,
         nextDueDate: nextDue,
-        maintenance,
+        maintenance: records,
       },
       "Pending maintenance fetched.",
       200

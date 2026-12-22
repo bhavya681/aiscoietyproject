@@ -297,57 +297,84 @@ export default function MaintenancePage() {
                     You are all caught up
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    No pending maintenance charges for your residence.
+                    No pending maintenance charges for your flats.
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-border/60">
-                  {data?.maintenance?.map((record: MaintenanceRecord) => (
-                    <div
-                      key={record._id}
-                      className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-muted/25 sm:flex-row sm:items-center sm:justify-between"
+                <>
+                  {groupByFlat(data?.maintenance ?? []).map((group) => (
+                    <section
+                      key={group.flatKey}
+                      className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-card"
                     >
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-[13px] font-medium text-foreground">
-                            Maintenance fee
+                      <div className="flex items-center justify-between gap-3 border-b border-border/70 px-5 py-4">
+                        <div>
+                          <h2 className="text-sm font-medium text-foreground">
+                            {group.label}
+                          </h2>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Outstanding{" "}
+                            <span className="font-semibold text-foreground">
+                              {formatCurrency(group.totalPending)}
+                            </span>
                           </p>
-                          <StatusBadge variant="warning" size="sm">
-                            Due
-                          </StatusBadge>
                         </div>
-                        <p className="mt-1 text-[11px] text-muted-foreground">
-                          {formatDate(record.dueDate)} · Base{" "}
-                          {formatCurrency(record.monthlyAmount)} · Outstanding{" "}
-                          {formatCurrency(record.pendingAmount)}
-                        </p>
+                        <span className="rounded-md bg-muted px-2 py-1 text-[10px] font-medium text-muted-foreground">
+                          {group.records.length} due
+                        </span>
                       </div>
+                      <div className="divide-y divide-border/60">
+                        {group.records.map((record) => (
+                          <div
+                            key={record._id}
+                            className="flex flex-col gap-4 px-5 py-4 transition-colors hover:bg-muted/25 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="text-[13px] font-medium text-foreground">
+                                  Maintenance fee
+                                </p>
+                                <StatusBadge variant="warning" size="sm">
+                                  Due
+                                </StatusBadge>
+                              </div>
+                              <p className="mt-1 text-[11px] text-muted-foreground">
+                                {formatDate(record.dueDate)} · Base{" "}
+                                {formatCurrency(record.monthlyAmount)} ·
+                                Outstanding {formatCurrency(
+                                  record.pendingAmount
+                                )}
+                              </p>
+                            </div>
 
-                      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2.5">
-                        <Link
-                          href={`/maintenance/invoice/${record._id}`}
-                          className="inline-flex h-9 items-center justify-center rounded-[9px] border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
-                        >
-                          View invoice
-                        </Link>
+                            <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2.5">
+                              <Link
+                                href={`/maintenance/invoice/${record._id}`}
+                                className="inline-flex h-9 items-center justify-center rounded-[9px] border border-border bg-card px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+                              >
+                                View invoice
+                              </Link>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPaymentToConfirm({
-                              id: record._id,
-                              amount: record.pendingAmount,
-                            })
-                          }
-                          disabled={paying}
-                          className="inline-flex h-9 items-center justify-center rounded-[9px] bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
-                        >
-                          Pay {formatCurrency(record.pendingAmount)}
-                        </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPaymentToConfirm({
+                                    id: record._id,
+                                    amount: record.pendingAmount,
+                                  })
+                                }
+                                disabled={paying}
+                                className="inline-flex h-9 items-center justify-center rounded-[9px] bg-primary px-3.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+                              >
+                                Pay {formatCurrency(record.pendingAmount)}
+                              </button>
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                    </div>
+                    </section>
                   ))}
-                </div>
+                </>
               )}
             </section>
 
@@ -538,4 +565,39 @@ function DetailRow({ label, value }: { label: string; value: string }) {
       <span className="text-right font-medium text-foreground">{value}</span>
     </div>
   );
+}
+
+type FlatGroup = {
+  flatKey: string;
+  label: string;
+  totalPending: number;
+  records: MaintenanceRecord[];
+};
+
+function groupByFlat(records: MaintenanceRecord[]): FlatGroup[] {
+  const map = new Map<string, FlatGroup>();
+
+  for (const record of records) {
+    const flatKey =
+      record.flatId || record.flatNumber || "unassigned";
+    const label =
+      [record.buildingName, record.wingName, record.flatNumber]
+        .filter(Boolean)
+        .join(" · ") || (record.flatNumber || "Flat");
+    let group = map.get(flatKey);
+    if (!group) {
+      group = { flatKey, label, totalPending: 0, records: [] };
+      map.set(flatKey, group);
+    }
+    group.records.push(record);
+    group.totalPending += record.pendingAmount;
+  }
+
+  return Array.from(map.values()).map((group) => ({
+    ...group,
+    records: group.records.sort(
+      (a, b) =>
+        new Date(a.dueDate).getTime() - new Date(b.dueDate).getTime()
+    ),
+  }));
 }

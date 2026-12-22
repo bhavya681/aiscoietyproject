@@ -4,7 +4,6 @@ import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { getSocietyContext } from "@/app/lib/society";
 import { connectDB } from "@/app/lib/mongodb";
 import Maintenance from "@/app/models/Maintenance";
-import FlatMemberAssociation from "@/app/models/FlatMemberAssociation";
 import Payment from "@/app/models/Payment";
 
 export async function GET(request: NextRequest) {
@@ -23,21 +22,19 @@ export async function GET(request: NextRequest) {
 
     await connectDB();
 
-    const activeFlatId = context.account.activeFlatId;
-    const activeFlatApproved = activeFlatId
-      ? await FlatMemberAssociation.exists({
-          societyId: context.societyId,
-          userId: context.auth.userId,
-          flatId: activeFlatId,
-          status: "approved",
-        })
-      : false;
-
+    // Include every approved flat of the user so a multi-flat resident sees the
+    // complete ledger instead of only their active flat.
     const history = await Maintenance.find({
       userId: context.auth.userId,
       societyId: context.societyId,
-      ...(activeFlatApproved ? { flatId: activeFlatId } : {}),
     })
+      .populate({
+        path: "flatId",
+        populate: [
+          { path: "buildingId", select: "name" },
+          { path: "wingId", select: "name" },
+        ],
+      })
       .sort({ createdAt: -1 })
       .lean();
 
@@ -63,10 +60,29 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess(
       {
-        history: history.map((record) => ({
-          ...record,
-          paymentId: paymentByMaintenance.get(String(record._id)) ?? null,
-        })),
+        history: history.map((record) => {
+          const flat =
+            record.flatId && typeof record.flatId === "object" ? record.flatId : null;
+          return {
+            ...record,
+            flatId:
+              record.flatId && typeof record.flatId === "object"
+                ? String((record.flatId as { _id: unknown })._id)
+                : record.flatId
+                ? String(record.flatId)
+                : null,
+            flatNumber: flat ? String((flat as { number?: string }).number ?? "") : null,
+            buildingName:
+              flat && flat.buildingId && typeof flat.buildingId === "object"
+                ? String((flat.buildingId as { name?: string }).name ?? "")
+                : null,
+            wingName:
+              flat && flat.wingId && typeof flat.wingId === "object"
+                ? String((flat.wingId as { name?: string }).name ?? "")
+                : null,
+            paymentId: paymentByMaintenance.get(String(record._id)) ?? null,
+          };
+        }),
       },
       "Maintenance history fetched.",
       200
