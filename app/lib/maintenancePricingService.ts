@@ -442,18 +442,55 @@ function cloneConfigForDraft(config: PricingPlanConfig): {
   parkingCharges: ParkingChargeBand[];
   defaultRuleId: string | null;
 } {
-  const idMap = new Map<string, string>();
-  const rules = config.rules.map((rule) => {
-    const id = new Types.ObjectId().toHexString();
-    idMap.set(rule._id, id);
-    return { ...rule, _id: id };
-  });
+  // Rule ids are the identity used by the editor and by the rule endpoints.
+  // Keep them stable between published and draft versions so an edit made
+  // from the active version can be applied to the newly-created draft.
+  // Parking bands are intentionally still cloned because they are not exposed
+  // as independently editable rule resources.
+  const rules = config.rules.map((rule) => ({ ...rule, _id: String(rule._id) }));
   const parkingCharges = cloneBandsWithNewIds(config.parkingCharges ?? []);
   return {
     rules,
     parkingCharges,
-    defaultRuleId: config.defaultRuleId ? idMap.get(config.defaultRuleId) ?? null : null,
+    defaultRuleId: config.defaultRuleId ? String(config.defaultRuleId) : null,
   };
+}
+
+/**
+ * Older drafts were created before rule ids were kept stable and therefore
+ * contain newly-generated ids. Resolve an active-version id to the matching
+ * draft position for those drafts so they remain editable instead of failing
+ * with "Pricing rule not found".
+ */
+async function findDraftRuleIndex(
+  plan: any,
+  draft: any,
+  rules: PricingRule[],
+  requestedRuleId: string
+): Promise<number> {
+  const directIndex = rules.findIndex((rule) => String(rule._id) === requestedRuleId);
+  if (directIndex >= 0) return directIndex;
+
+  const published = plan.activeVersionId
+    ? await MaintenancePricingPlanVersion.findOne({
+        _id: plan.activeVersionId,
+        planId: plan._id,
+      }).lean()
+    : await MaintenancePricingPlanVersion.findOne({
+        planId: plan._id,
+        status: { $in: ["active", "superseded"] },
+      })
+        .sort({ version: -1 })
+        .lean();
+
+  if (!published || String(published._id) === String(draft._id)) return -1;
+
+  const publishedConfig = versionToConfig(published);
+  const publishedIndex = publishedConfig?.rules.findIndex(
+    (rule) => String(rule._id) === requestedRuleId
+  ) ?? -1;
+
+  return publishedIndex >= 0 && publishedIndex < rules.length ? publishedIndex : -1;
 }
 
 function versionDocumentFromConfig(
@@ -1238,13 +1275,14 @@ export async function updatePricingRule(
 
   const draft = await ensureDraftVersion(plan, access);
   const baseConfig = versionToConfig(draft)!;
-  const index = baseConfig.rules.findIndex((rule) => rule._id === ruleId);
+  const index = await findDraftRuleIndex(plan, draft, baseConfig.rules, ruleId);
   if (index < 0) throw new Error("Pricing rule not found.");
+  const draftRuleId = baseConfig.rules[index]._id;
 
   const updatedRule = normalizeRuleInput({
     ...baseConfig.rules[index],
     ...input,
-    _id: ruleId,
+    _id: draftRuleId,
   });
   const rules = baseConfig.rules.map((rule, ruleIndex) =>
     ruleIndex === index ? updatedRule : rule
@@ -1276,7 +1314,7 @@ export async function updatePricingRule(
     actorId: access.actorId,
     action: "maintenance.pricing.rule_updated",
     entityType: "MaintenancePricingRule",
-    entityId: ruleId,
+    entityId: draftRuleId,
     before: ruleDto(baseConfig.rules[index]),
     after: ruleDto(updatedRule),
   });
@@ -1300,11 +1338,12 @@ export async function deletePricingRule(
 
   const draft = await ensureDraftVersion(plan, access);
   const baseConfig = versionToConfig(draft)!;
-  const index = baseConfig.rules.findIndex((rule) => rule._id === ruleId);
+  const index = await findDraftRuleIndex(plan, draft, baseConfig.rules, ruleId);
   if (index < 0) throw new Error("Pricing rule not found.");
 
   const removed = baseConfig.rules[index];
-  const rules = baseConfig.rules.filter((rule) => rule._id !== ruleId);
+  const draftRuleId = removed._id;
+  const rules = baseConfig.rules.filter((rule) => rule._id !== draftRuleId);
   const merged = configFromParts({
     _id: String(draft._id),
     planId: String(plan._id),
@@ -1316,7 +1355,7 @@ export async function deletePricingRule(
     rules,
     parkingCharges: baseConfig.parkingCharges,
     rentalSurcharge: baseConfig.rentalSurcharge,
-    defaultRuleId: baseConfig.defaultRuleId === ruleId ? null : baseConfig.defaultRuleId,
+    defaultRuleId: baseConfig.defaultRuleId === draftRuleId ? null : baseConfig.defaultRuleId,
   });
 
   const validation = validatePricingConfig(merged);
@@ -1341,7 +1380,7 @@ export async function deletePricingRule(
     actorId: access.actorId,
     action: "maintenance.pricing.rule_deleted",
     entityType: "MaintenancePricingRule",
-    entityId: ruleId,
+    entityId: draftRuleId,
     before: ruleDto(removed),
     after: { ruleCount: rules.length, defaultRuleId: merged.defaultRuleId },
   });
