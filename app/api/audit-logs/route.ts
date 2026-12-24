@@ -3,14 +3,14 @@ import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
 import { checkRateLimit } from "@/app/lib/rateLimit";
-import { requireSocietyRole } from "@/app/lib/society";
+import { requireSocietyAdmin } from "@/app/lib/society";
 import { paginationSchema } from "@/app/lib/validation";
 import AuditLog from "@/app/models/AuditLog";
 import User from "@/app/models/User";
 
 export async function GET(request: NextRequest) {
   try {
-    const gate = await requireSocietyRole(request, ["owner", "admin"]);
+    const gate = await requireSocietyAdmin(request);
 
     if (!gate.ok) {
       return gate.response;

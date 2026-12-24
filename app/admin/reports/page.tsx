@@ -7,7 +7,7 @@ import PageHeader from "@/app/components/ui/PageHeader";
 import StatusBadge from "@/app/components/ui/StatusBadge";
 import { apiFetch } from "@/app/lib/api";
 import { formatINRFromPaise } from "@/app/lib/money";
-import { formatDate, type ProfileResponse } from "@/app/lib/types";
+import { canViewSocietyFinancials, formatDate, type ProfileResponse } from "@/app/lib/types";
 
 type CollectionReport = {
   totalBilledPaise: number;
@@ -80,12 +80,11 @@ export default function AdminReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<Tab>("reports");
-
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "charts" || t === "reports") setTab(t);
-  }, []);
+  const [tab, setTab] = useState<Tab>(() => {
+    if (typeof window === "undefined") return "reports";
+    const value = new URLSearchParams(window.location.search).get("tab");
+    return value === "charts" ? "charts" : "reports";
+  });
 
   const [collectionReport, setCollectionReport] = useState<CollectionReport | null>(null);
   const [agingReport, setAgingReport] = useState<AgingBucket[]>([]);
@@ -99,7 +98,7 @@ export default function AdminReportsPage() {
       try {
         const data = await apiFetch<ProfileResponse>("/users/profile");
         const role = data.profile.activeSociety?.role;
-        if (!cancelled) setAccess(role === "owner" || role === "admin" ? "allowed" : "denied");
+        if (!cancelled) setAccess(canViewSocietyFinancials(role) ? "allowed" : "denied");
       } catch {
         if (!cancelled) setAccess("denied");
       }

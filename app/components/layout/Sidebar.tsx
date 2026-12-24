@@ -62,19 +62,18 @@ const ADMIN_NAVIGATION = [
 
 function committeeNavigation(role?: MembershipRole | null) {
   if (!canUseSocietyWorkspace(role)) return [];
-  if (role === "watchman") return SECURITY_NAVIGATION;
+  // Watchmen have a dedicated duty workspace. Do not show the society
+  // security-admin page, which they are not authorized to open.
+  if (role === "watchman") return [];
   if (role === "internal_auditor" || role === "external_auditor") {
     return ADMIN_NAVIGATION.filter((item) => ["Committee workspace", "Reports & Charts"].includes(item.name));
   }
   if (role === "accountant") {
-    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Pricing Rules"].includes(item.name));
+    return ADMIN_NAVIGATION.filter((item) => ["Payment settings", "Reports & Charts"].includes(item.name));
   }
-  if (role === "treasurer") {
-    return ADMIN_NAVIGATION.filter((item) => ["Maintenance rates & bills", "Payment settings", "Payment approvals", "Reports & Charts", "Security & Watchmen", "Pricing Rules"].includes(item.name));
-  }
-  if (role === "secretary") {
-    return ADMIN_NAVIGATION.filter((item) => !["Transfer admin", "Payment approvals"].includes(item.name));
-  }
+  // Chairman, Secretary and Treasurer are the committee-admin modes. They
+  // share the full society administration workspace; the visible label still
+  // communicates which committee role is currently active.
   return ADMIN_NAVIGATION;
 }
 
@@ -149,6 +148,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const committeeItems = committeeNavigation(societyRole);
+  const watchmanOnly = societyRole === "watchman";
   const navRef = useSidebarScroll({ storageKey: sidebarStorageKey(user, isPlatformAdmin) });
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -197,33 +197,39 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
       <SocietySwitcher user={user} collapsed={collapsed} />
 
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2.5 py-4" aria-label="Application navigation">
-        <NavGroup
-          label="Workspace"
-          items={WORKSPACE_NAVIGATION}
-          pathname={pathname}
-          search={searchParams.toString()}
-          collapsed={collapsed}
-        />
-
-        <div className="mt-5">
+        {!watchmanOnly && (
           <NavGroup
-            label="Your account"
-            items={SUPPORT_NAVIGATION}
+            label="Workspace"
+            items={WORKSPACE_NAVIGATION}
             pathname={pathname}
             search={searchParams.toString()}
             collapsed={collapsed}
           />
-        </div>
+        )}
 
-        <div className="mt-5">
-          <NavGroup
-            label="Society"
-            items={SOCIETY_NAVIGATION}
-            pathname={pathname}
-            search={searchParams.toString()}
-            collapsed={collapsed}
-          />
-        </div>
+        {!watchmanOnly && (
+          <div className="mt-5">
+            <NavGroup
+              label="Your account"
+              items={SUPPORT_NAVIGATION}
+              pathname={pathname}
+              search={searchParams.toString()}
+              collapsed={collapsed}
+            />
+          </div>
+        )}
+
+        {!watchmanOnly && (
+          <div className="mt-5">
+            <NavGroup
+              label="Society"
+              items={SOCIETY_NAVIGATION}
+              pathname={pathname}
+              search={searchParams.toString()}
+              collapsed={collapsed}
+            />
+          </div>
+        )}
 
         {committeeItems.length > 0 && (
           <div className="mt-5">
@@ -237,7 +243,7 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
           </div>
         )}
 
-        {role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole) && (
+        {!watchmanOnly && role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole) && (
           <div className="mt-5">
             <NavGroup
               label="Security"
@@ -516,10 +522,11 @@ function SidebarAccount({
             {user?.name ?? "Resident"}
           </span>
           <span className="block truncate text-[11px] text-muted-foreground">
-            {user?.activeSociety?.role === "admin" ||
-            user?.activeSociety?.role === "owner"
-            ? "Administrator"
-            : user?.email || "Resident"}
+            {user?.activeSociety?.role && user.activeSociety.role !== "resident"
+              ? user.activeSociety.role === "owner"
+                ? "Society owner"
+                : `${user.activeSociety.role.replace("_", " ")} workspace`
+              : user?.email || "Resident"}
           </span>
         </span>
         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -559,18 +566,19 @@ export function MobileSidebar({
   const searchParams = useSearchParams();
   const societyRole = user?.activeSociety?.role;
   const committeeItems = committeeNavigation(societyRole);
+  const watchmanOnly = societyRole === "watchman";
   const navRef = useSidebarScroll({
     storageKey: sidebarStorageKey(user, isPlatformAdmin),
     open,
   });
   const groups = [
-    { label: "Workspace", items: WORKSPACE_NAVIGATION },
-    { label: "Your account", items: SUPPORT_NAVIGATION },
-    { label: "Society", items: SOCIETY_NAVIGATION },
+    ...(!watchmanOnly ? [{ label: "Workspace", items: WORKSPACE_NAVIGATION }] : []),
+    ...(!watchmanOnly ? [{ label: "Your account", items: SUPPORT_NAVIGATION }] : []),
+    ...(!watchmanOnly ? [{ label: "Society", items: SOCIETY_NAVIGATION }] : []),
     ...(committeeItems.length > 0
       ? [{ label: committeeLabel(societyRole), items: committeeItems }]
       : []),
-    ...(role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole)
+    ...(!watchmanOnly && role !== "admin" && committeeItems.length === 0 && canManageSocietySecurity(societyRole)
       ? [{ label: "Security", items: SECURITY_NAVIGATION }]
       : []),
     ...(societyRole === "watchman"

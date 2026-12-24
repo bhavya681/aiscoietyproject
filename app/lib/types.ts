@@ -21,6 +21,15 @@ export type MembershipRole =
   | "watchman"
   | "resident";
 
+/** Committee roles that use the full society-administration workspace. */
+export const SOCIETY_COMMITTEE_ROLES = [
+  "owner",
+  "admin",
+  "chairman",
+  "secretary",
+  "treasurer",
+] as const satisfies readonly MembershipRole[];
+
 export type SocietySummary = {
   _id: string;
   name: string;
@@ -70,7 +79,7 @@ export function canUseSocietySecurity(role?: MembershipRole | null): boolean {
 }
 
 export function canManageSocietySecurity(role?: MembershipRole | null): boolean {
-  return ["owner", "admin", "chairman", "secretary"].includes(role ?? "");
+  return SOCIETY_COMMITTEE_ROLES.includes(role as (typeof SOCIETY_COMMITTEE_ROLES)[number]);
 }
 
 export function canUseSocietyWorkspace(role?: MembershipRole | null): boolean {
@@ -78,7 +87,20 @@ export function canUseSocietyWorkspace(role?: MembershipRole | null): boolean {
 }
 
 export function canApproveSocietyPayments(role?: MembershipRole | null): boolean {
-  return ["owner", "admin", "chairman", "treasurer"].includes(role ?? "");
+  return ["owner", "admin", "chairman", "secretary", "treasurer"].includes(role ?? "");
+}
+
+export function canViewSocietyFinancials(role?: MembershipRole | null): boolean {
+  return [
+    "owner",
+    "admin",
+    "chairman",
+    "secretary",
+    "treasurer",
+    "accountant",
+    "internal_auditor",
+    "external_auditor",
+  ].includes(role ?? "");
 }
 
 export type MaintenanceRecord = {

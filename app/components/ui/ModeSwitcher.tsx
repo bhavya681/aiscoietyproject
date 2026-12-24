@@ -54,7 +54,11 @@ export function ModeSwitcher({
   ];
   if (canSocietyAdmin) {
     const roleLabel = societyRole === "owner" ? "Society owner" : societyRole === "admin" ? "Committee workspace" : `${societyRole!.replace("_", " ")} workspace`;
-    const societyHref = societyRole === "watchman" ? "/watchman" : societyRole === "internal_auditor" || societyRole === "external_auditor" ? "/admin/reports" : societyRole === "accountant" || societyRole === "treasurer" ? "/payment-requests" : "/admin";
+    const societyHref = societyRole === "watchman"
+      ? "/watchman"
+      : societyRole === "internal_auditor" || societyRole === "external_auditor" || societyRole === "accountant"
+        ? "/admin/reports"
+        : "/admin";
     options.push({ key: "society-admin", label: roleLabel, short: "Society", href: societyHref, icon: Building2 });
   }
   if (canWebAdmin) options.push({ key: "web-admin", label: "Web Admin", short: "Web", href: "/main-admin", icon: Shield });

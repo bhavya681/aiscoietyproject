@@ -35,18 +35,12 @@ export type SocietyPermission = (typeof SOCIETY_PERMISSIONS)[number];
 const ROLE_PERMISSIONS: Record<MembershipRole, readonly SocietyPermission[]> = {
   owner: SOCIETY_PERMISSIONS,
   admin: SOCIETY_PERMISSIONS,
-  chairman: [
-    "manage_members",
-    "manage_role_applications",
-    "manage_security",
-    "view_security",
-    "prepare_financials",
-    "approve_payments",
-    "approve_financials",
-    "view_financials",
-  ],
-  secretary: ["manage_members", "manage_role_applications", "manage_security", "view_security", "prepare_financials", "view_financials"],
-  treasurer: ["view_security", "prepare_financials", "approve_payments", "approve_financials", "view_financials"],
+  // These committee roles replace the old single "society admin" mode. They
+  // all use the complete society workspace; their role label remains visible
+  // so the active responsibility is still clear to the user.
+  chairman: SOCIETY_PERMISSIONS,
+  secretary: SOCIETY_PERMISSIONS,
+  treasurer: SOCIETY_PERMISSIONS,
   accountant: ["view_security", "prepare_financials", "view_financials"],
   internal_auditor: ["view_security", "view_financials", "audit_financials", "raise_audit_queries"],
   external_auditor: ["view_financials", "audit_financials", "raise_audit_queries"],
@@ -117,7 +111,7 @@ export async function uniqueInviteCode(): Promise<string> {
 }
 
 export function canManageSociety(role: MembershipRole): boolean {
-  return ["owner", "admin", "chairman", "secretary"].includes(role);
+  return ["owner", "admin", "chairman", "secretary", "treasurer"].includes(role);
 }
 
 export function canApprovePayments(role: MembershipRole): boolean {
@@ -129,10 +123,10 @@ export function canManageSecurity(role: MembershipRole): boolean {
 }
 
 export function canApproveSocietyRole(approver: MembershipRole, requested: MembershipRole): boolean {
-  if (approver === "owner" || approver === "admin") return true;
-  if (approver === "chairman") return requested !== "chairman";
-  if (approver === "secretary") return ["resident", "accountant", "watchman"].includes(requested);
-  return false;
+  return (
+    ["owner", "admin", "chairman", "secretary", "treasurer"].includes(approver) &&
+    !["owner", "admin"].includes(requested)
+  );
 }
 
 export type SocietyContext = {
