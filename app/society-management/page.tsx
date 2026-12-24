@@ -8,7 +8,7 @@ import StatusBadge from "@/app/components/ui/StatusBadge";
 import { PageSkeleton } from "@/app/components/ui/LoadingSkeleton";
 import StructureSetupPanel from "@/app/components/society/StructureSetupPanel";
 import { apiFetch } from "@/app/lib/api";
-import MaintenanceRateSelector, { type MaintenanceRateSelection } from "@/app/components/society/MaintenanceRateSelector";
+import MaintenanceRateSelector, { type MaintenanceRateSelection, type MaintenanceRule } from "@/app/components/society/MaintenanceRateSelector";
 
 type Flat = {
   _id: string;
@@ -34,7 +34,7 @@ type Association = {
     | string;
 };
 type Rate = { _id?: string; scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; calculationType?: "fixed" | "per_sqft"; areaBasis?: "carpet" | "builtup"; parkingChargePerSlotPaise?: number; rentalSurchargePercent?: number; effectiveFrom: string };
-type PricingRule = { _id?: string; name?: string; priority?: number; enabled?: boolean; amountMode?: "fixed" | "per_sqft"; baseAmountPaise?: number; perSqftRatePaise?: number; additionalChargePaise?: number; conditions?: { flatType?: string | string[] | "any" | null; areaBasis?: "carpet" | "builtup" | null; areaMin?: number | null; areaMax?: number | null; parkingAvailable?: boolean | "any" | null } };
+type PricingRule = { _id?: string; name?: string; priority?: number; enabled?: boolean; amountMode?: "fixed" | "per_sqft"; baseAmountPaise?: number; perSqftRatePaise?: number; additionalChargePaise?: number; conditions?: { flatType?: string | string[] | "any" | null; areaBasis?: "carpet" | "builtup" | null; areaMin?: number | null; areaMax?: number | null; parkingAvailable?: boolean | "any" | null; occupancy?: string | null } };
 type PricingVersion = { _id?: string; name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null };
 type PricingPlanDetail = { plan: { _id: string; name: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null }; currentVersion?: PricingVersion | null; activeVersion?: PricingVersion | null; draftVersion?: PricingVersion | null };
 type PricingMutationResponse = { plan: PricingPlanDetail };
@@ -183,6 +183,7 @@ export default function SocietyManagementPage() {
   const [activePricingPlanId, setActivePricingPlanId] = useState("");
   const [quickRule, setQuickRule] = useState<QuickRuleForm>({ name: "", bhkType: "2 BHK", areaBasis: "carpet", areaMin: "", areaMax: "", parking: "any", occupancy: "any", amountMode: "fixed", amount: "", additionalCharge: "0", rentalPercent: "0" });
   const [savingQuickRule, setSavingQuickRule] = useState(false);
+  const [editingPricingRuleId, setEditingPricingRuleId] = useState<string | null>(null);
   const [toUserId, setToUserId] = useState("");
 
   async function load() {
@@ -510,6 +511,7 @@ export default function SocietyManagementPage() {
   }, {});
 
   function selectMaintenanceRate(selection: MaintenanceRateSelection) {
+    setEditingPricingRuleId(null);
     setQuickRule((current) => ({
       ...current,
       name: `${selection.propertyType} ${selection.area.toLocaleString("en-IN")} sq. ft. ${selection.parking === "yes" ? "with parking" : "without parking"}`,
@@ -520,6 +522,52 @@ export default function SocietyManagementPage() {
       parking: selection.parking,
     }));
     setNotice("Combination selected. Enter the amount below and save the maintenance rule.");
+  }
+
+  function editPricingRule(rule: MaintenanceRule, selection: MaintenanceRateSelection) {
+    const conditions = rule.conditions ?? {};
+    const flatType = Array.isArray(conditions.flatType)
+      ? conditions.flatType.join(", ")
+      : conditions.flatType && conditions.flatType !== "any"
+        ? conditions.flatType
+        : selection.propertyType;
+    const amountPaise = rule.amountMode === "per_sqft" ? rule.perSqftRatePaise ?? 0 : rule.baseAmountPaise ?? 0;
+    setEditingPricingRuleId(rule._id ?? null);
+    setQuickRule({
+      name: rule.name ?? `${selection.propertyType} ${selection.area} sq. ft. rate`,
+      bhkType: flatType,
+      areaBasis: conditions.areaBasis === "builtup" ? "builtup" : selection.areaBasis,
+      areaMin: conditions.areaMin == null ? "" : String(conditions.areaMin),
+      areaMax: conditions.areaMax == null ? "" : String(conditions.areaMax),
+      parking: conditions.parkingAvailable === true ? "yes" : conditions.parkingAvailable === false ? "no" : selection.parking,
+      occupancy: conditions.occupancy === "owner_occupied" || conditions.occupancy === "rented" || conditions.occupancy === "vacant" ? conditions.occupancy : "any",
+      amountMode: rule.amountMode === "per_sqft" ? "per_sqft" : "fixed",
+      amount: String(amountPaise / 100),
+      additionalCharge: String((rule.additionalChargePaise ?? 0) / 100),
+      rentalPercent: quickRule.rentalPercent,
+    });
+    setError("");
+    setNotice("Edit the selected area and parking rate below, then save the update.");
+  }
+
+  async function deletePricingRule(rule: MaintenanceRule, selection: MaintenanceRateSelection) {
+    if (!activePricingPlanId || !rule._id || !window.confirm(`Delete the ${selection.propertyType} ${selection.area} sq. ft. ${selection.parking === "yes" ? "with parking" : "without parking"} rate?`)) return;
+    setSavingQuickRule(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await apiFetch<{ versionId?: string }>(`/admin/maintenance/pricing/${activePricingPlanId}/rules/${rule._id}`, { method: "DELETE" });
+      if (result.versionId) {
+        await apiFetch(`/admin/maintenance/pricing/${activePricingPlanId}/activate`, { method: "POST", body: { versionId: result.versionId } });
+      }
+      setEditingPricingRuleId(null);
+      setNotice("Maintenance rate deleted.");
+      await load();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not delete the maintenance rate.");
+    } finally {
+      setSavingQuickRule(false);
+    }
   }
 
   async function saveAllRates() {
@@ -629,36 +677,19 @@ export default function SocietyManagementPage() {
         const versionId = created.plan.draftVersion?._id ?? created.plan.currentVersion?._id;
         await apiFetch(`/admin/maintenance/pricing/${planId}/activate`, { method: "POST", body: versionId ? { versionId } : {} });
       } else {
-        const detail = await apiFetch<PricingPlanDetail>(`/admin/maintenance/pricing/${activePricingPlanId}`);
-        const source = detail.draftVersion ?? detail.activeVersion ?? detail.currentVersion;
-        const rental = source?.rentalSurcharge ?? {
-          enabled: false,
-          mode: "percentage",
-          percent: 0,
-          fixedPaise: 0,
-          basis: "base",
-          effectiveFrom,
-          effectiveTo: null,
-        };
-        const updated = await apiFetch<PricingMutationResponse>(`/admin/maintenance/pricing/${activePricingPlanId}`, {
-          method: "PATCH",
-          body: {
-            version: {
-              name: source?.name ?? detail.plan.name,
-              description: source?.description ?? detail.plan.description ?? "",
-              effectiveFrom: source?.effectiveFrom ?? detail.plan.effectiveFrom,
-              effectiveTo: source?.effectiveTo ?? detail.plan.effectiveTo ?? null,
-              rules: [...(source?.rules ?? []), rule],
-              parkingCharges: source?.parkingCharges ?? [],
-              rentalSurcharge: rentalPercent > 0 ? { ...rental, enabled: true, mode: "percentage", percent: rentalPercent, effectiveFrom, effectiveTo: null } : rental,
-              defaultRuleId: source?.defaultRuleId ?? null,
-            },
-          },
+        const endpoint = editingPricingRuleId
+          ? `/admin/maintenance/pricing/${activePricingPlanId}/rules/${editingPricingRuleId}`
+          : `/admin/maintenance/pricing/${activePricingPlanId}/rules`;
+        const result = await apiFetch<{ versionId?: string }>(endpoint, {
+          method: editingPricingRuleId ? "PATCH" : "POST",
+          body: rule,
         });
-        const versionId = updated.plan.draftVersion?._id ?? updated.plan.currentVersion?._id;
-        await apiFetch(`/admin/maintenance/pricing/${activePricingPlanId}/activate`, { method: "POST", body: versionId ? { versionId } : {} });
+        if (result.versionId) {
+          await apiFetch(`/admin/maintenance/pricing/${activePricingPlanId}/activate`, { method: "POST", body: { versionId: result.versionId } });
+        }
       }
-      setNotice(`${quickRule.name.trim()} saved and activated.`);
+      setNotice(`${quickRule.name.trim()} ${editingPricingRuleId ? "updated" : "saved and activated"}.`);
+      setEditingPricingRuleId(null);
       setQuickRule({ name: "", bhkType: "2 BHK", areaBasis: "carpet", areaMin: "", areaMax: "", parking: "any", occupancy: "any", amountMode: "fixed", amount: "", additionalCharge: "0", rentalPercent: "0" });
       await load();
     } catch (caught) {
@@ -1267,6 +1298,8 @@ export default function SocietyManagementPage() {
                 rules={pricingRules}
                 legacyRates={rates.filter((rate) => rate.scope === "society")}
                 onSelect={selectMaintenanceRate}
+                onEdit={editPricingRule}
+                onDelete={(rule, selection) => { void deletePricingRule(rule, selection); }}
               />
               <section className="mb-5 rounded-xl border border-border/70 bg-card p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -1290,7 +1323,12 @@ export default function SocietyManagementPage() {
                   <label className="block text-xs font-medium text-foreground">Rented surcharge (%)<input className={`${input} mt-1`} type="number" min="0" max="100" step="0.01" value={quickRule.rentalPercent} onChange={(event) => setQuickRule((current) => ({ ...current, rentalPercent: event.target.value }))} /></label>
                 </div>
                 <p className="mt-3 text-[11px] text-muted-foreground">Create one rule for each area and parking combination. For example, repeat 2 BHK for 0–700 sq. ft. with parking and again without parking, then add the next area slab.</p>
-                <button type="button" className={`${primaryBtn} mt-3`} disabled={savingQuickRule} onClick={() => void saveQuickPricingRule()}>{savingQuickRule ? "Saving rule…" : "Save maintenance rule"}</button>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <button type="button" className={primaryBtn} disabled={savingQuickRule} onClick={() => void saveQuickPricingRule()}>{savingQuickRule ? "Saving rule…" : editingPricingRuleId ? "Update maintenance rule" : "Save maintenance rule"}</button>
+                  {editingPricingRuleId && (
+                    <button type="button" className={ghostBtn} disabled={savingQuickRule} onClick={() => { setEditingPricingRuleId(null); setQuickRule({ name: "", bhkType: "2 BHK", areaBasis: "carpet", areaMin: "", areaMax: "", parking: "any", occupancy: "any", amountMode: "fixed", amount: "", additionalCharge: "0", rentalPercent: "0" }); }}>Cancel edit</button>
+                  )}
+                </div>
               </section>
               <h2 className="text-sm font-semibold">Maintenance rates by BHK type</h2>
               <p className="mt-1 text-xs text-muted-foreground">

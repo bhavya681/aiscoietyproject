@@ -8,7 +8,7 @@ type PropertyFlat = {
   builtupArea?: number | null;
 };
 
-type MaintenanceRule = {
+export type MaintenanceRule = {
   _id?: string;
   name?: string;
   priority?: number;
@@ -23,6 +23,7 @@ type MaintenanceRule = {
     areaMin?: number | null;
     areaMax?: number | null;
     parkingAvailable?: boolean | "any" | null;
+    occupancy?: string | null;
   };
 };
 
@@ -45,12 +46,16 @@ export default function MaintenanceRateSelector({
   legacyRates,
   propertyTypes: configuredPropertyTypes = [],
   onSelect,
+  onEdit,
+  onDelete,
 }: {
   flats: PropertyFlat[];
   rules: MaintenanceRule[];
   legacyRates: Array<{ bhkType: string; amountPaise: number }>;
   propertyTypes?: string[];
   onSelect: (selection: MaintenanceRateSelection) => void;
+  onEdit?: (rule: MaintenanceRule, selection: MaintenanceRateSelection) => void;
+  onDelete?: (rule: MaintenanceRule, selection: MaintenanceRateSelection) => void;
 }) {
   const [openType, setOpenType] = useState<string | null>(null);
   const [openSize, setOpenSize] = useState<string | null>(null);
@@ -187,13 +192,13 @@ export default function MaintenanceRateSelector({
                                   const rule = findRule(type, area, parking);
                                   const legacy = legacyRates.find((rate) => normalizeType(rate.bhkType) === normalizeType(type));
                                   const amount = rule ? estimateAmount(rule, area.value) : legacy ? legacy.amountPaise : null;
+                                  const selection = { propertyType: type, area: area.value, areaBasis: area.basis, parking };
                                   return (
-                                    <button
+                                    <div
                                       key={parking}
-                                      type="button"
-                                      className="rounded-lg border border-border/70 bg-card px-3 py-2 text-left transition hover:border-primary/60 hover:bg-primary/[0.04]"
-                                      onClick={() => onSelect({ propertyType: type, area: area.value, areaBasis: area.basis, parking })}
+                                      className="rounded-lg border border-border/70 bg-card p-2 transition hover:border-primary/60 hover:bg-primary/[0.04]"
                                     >
+                                      <button type="button" className="w-full text-left" onClick={() => onSelect(selection)}>
                                       <span className="block text-xs font-medium text-foreground">
                                         {area.value.toLocaleString("en-IN")} sq. ft. – {parking === "yes" ? "With Parking" : "Without Parking"}
                                       </span>
@@ -204,7 +209,22 @@ export default function MaintenanceRateSelector({
                                             ? `₹${((rule.perSqftRatePaise ?? 0) / 100).toLocaleString("en-IN")} / sq. ft. · ~₹${(amount / 100).toLocaleString("en-IN")}/month`
                                             : `₹${(amount / 100).toLocaleString("en-IN")}/month`}
                                       </span>
-                                    </button>
+                                      </button>
+                                      {rule?._id && (onEdit || onDelete) && (
+                                        <div className="mt-2 flex items-center gap-3 border-t border-border/60 pt-2">
+                                          {onEdit && (
+                                            <button type="button" className="text-[10px] font-medium text-primary underline underline-offset-2" onClick={() => onEdit(rule, selection)}>
+                                              Edit rate
+                                            </button>
+                                          )}
+                                          {onDelete && (
+                                            <button type="button" className="text-[10px] font-medium text-destructive underline underline-offset-2" onClick={() => onDelete(rule, selection)}>
+                                              Delete rate
+                                            </button>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
                                   );
                                 })}
                               </div>
