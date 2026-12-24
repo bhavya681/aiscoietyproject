@@ -33,7 +33,7 @@ type Association = {
     | { _id: string; number: string; bhkType?: string; carpetArea?: number | null; builtupArea?: number | null; occupancyStatus?: string; parkingAvailable?: boolean; parkingSlots?: number; parkingType?: string | null; buildingId?: { name: string }; wingId?: { name: string } }
     | string;
 };
-type Rate = { scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; calculationType?: "fixed" | "per_sqft"; areaBasis?: "carpet" | "builtup"; parkingChargePerSlotPaise?: number; rentalSurchargePercent?: number; effectiveFrom: string };
+type Rate = { _id?: string; scope: string; scopeId?: string | null; bhkType: string; amountPaise: number; calculationType?: "fixed" | "per_sqft"; areaBasis?: "carpet" | "builtup"; parkingChargePerSlotPaise?: number; rentalSurchargePercent?: number; effectiveFrom: string };
 type PricingRule = { _id?: string; name?: string; priority?: number; enabled?: boolean; amountMode?: "fixed" | "per_sqft"; baseAmountPaise?: number; perSqftRatePaise?: number; additionalChargePaise?: number; conditions?: { flatType?: string | string[] | "any" | null; areaBasis?: "carpet" | "builtup" | null; areaMin?: number | null; areaMax?: number | null; parkingAvailable?: boolean | "any" | null } };
 type PricingVersion = { _id?: string; name?: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null; rules?: PricingRule[]; parkingCharges?: unknown[]; rentalSurcharge?: Record<string, unknown>; defaultRuleId?: string | null };
 type PricingPlanDetail = { plan: { _id: string; name: string; description?: string; effectiveFrom?: string; effectiveTo?: string | null }; currentVersion?: PricingVersion | null; activeVersion?: PricingVersion | null; draftVersion?: PricingVersion | null };
@@ -165,7 +165,9 @@ export default function SocietyManagementPage() {
   const [rateBhkPreset, setRateBhkPreset] = useState<string>("2 BHK");
   const [rateCustomBhk, setRateCustomBhk] = useState("");
   const [rateAmount, setRateAmount] = useState("");
+  const [editingSocietyRateId, setEditingSocietyRateId] = useState<string | null>(null);
   const [flatRateEditor, setFlatRateEditor] = useState<Flat | null>(null);
+  const [flatRateConfiguration, setFlatRateConfiguration] = useState<Rate | null>(null);
   const [flatRateAmount, setFlatRateAmount] = useState("");
   const [flatRateType, setFlatRateType] = useState<"fixed" | "per_sqft">("fixed");
   const [flatRateAreaBasis, setFlatRateAreaBasis] = useState<"carpet" | "builtup">("carpet");
@@ -380,24 +382,49 @@ export default function SocietyManagementPage() {
     ).then(() => setToUserId(""));
   }
 
-  function addRate() {
+  function editSocietyRate(rate: Rate) {
+    const preset = BHK_PRESETS.find((option) => option === rate.bhkType);
+    setEditingSocietyRateId(rate._id ?? null);
+    setRateBhkPreset(preset ?? CUSTOM_BHK);
+    setRateCustomBhk(preset ? "" : rate.bhkType);
+    setRateAmount(String(rate.amountPaise / 100));
+    setError("");
+    setNotice("");
+  }
+
+  async function addRate() {
     if (!effectiveRateBhk) {
       setError("Choose a BHK type or enter a custom BHK type.");
       return;
     }
-    return act(
+    const endpoint = editingSocietyRateId
+      ? `/maintenance-config/${editingSocietyRateId}`
+      : "/maintenance-config";
+    const result = await act(
       () =>
-        apiFetch("/maintenance-config", {
-          method: "POST",
-          body: { scope: "society", bhkType: effectiveRateBhk, amount: Number(rateAmount), effectiveFrom: new Date().toISOString() },
+        apiFetch(endpoint, {
+          method: editingSocietyRateId ? "PATCH" : "POST",
+          body: {
+            ...(editingSocietyRateId ? {} : { scope: "society" }),
+            bhkType: effectiveRateBhk,
+            amount: Number(rateAmount),
+            effectiveFrom: new Date().toISOString(),
+          },
         }),
-      "Maintenance rate saved.",
-    ).then(() => setRateAmount(""));
+      editingSocietyRateId ? "Maintenance rate updated." : "Maintenance rate saved.",
+    );
+    if (result !== undefined) {
+      setRateAmount("");
+      setRateCustomBhk("");
+      setRateBhkPreset("2 BHK");
+      setEditingSocietyRateId(null);
+    }
   }
 
   function openFlatRateEditor(flat: Flat) {
     const current = rates.find((rate) => rate.scope === "flat" && rate.scopeId === flat._id);
     setFlatRateEditor(flat);
+    setFlatRateConfiguration(current ?? null);
     setFlatRateAmount(current ? String(current.amountPaise / 100) : "");
     setFlatRateType(current?.calculationType ?? "fixed");
     setFlatRateAreaBasis(current?.areaBasis ?? "carpet");
@@ -427,11 +454,12 @@ export default function SocietyManagementPage() {
     setError("");
     setNotice("");
     try {
-      await apiFetch("/maintenance-config", {
-        method: "POST",
+      await apiFetch(
+        flatRateConfiguration?._id ? `/maintenance-config/${flatRateConfiguration._id}` : "/maintenance-config",
+        {
+        method: flatRateConfiguration?._id ? "PATCH" : "POST",
         body: {
-          scope: "flat",
-          scopeId: flatRateEditor._id,
+          ...(flatRateConfiguration?._id ? {} : { scope: "flat", scopeId: flatRateEditor._id }),
           bhkType: flatRateEditor.bhkType,
           amount: Number(flatRateAmount),
           calculationType: flatRateType,
@@ -440,14 +468,34 @@ export default function SocietyManagementPage() {
           rentalSurchargePercent: Number(flatRateRentalPercent || 0),
           effectiveFrom: new Date().toISOString(),
         },
-      });
-      setNotice(`Maintenance saved for Flat ${flatRateEditor.number}.`);
+        },
+      );
+      setNotice(`Maintenance ${flatRateConfiguration?._id ? "updated" : "saved"} for Flat ${flatRateEditor.number}.`);
       setFlatRateEditor(null);
+      setFlatRateConfiguration(null);
       await load();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save flat maintenance.");
     } finally {
       setSavingFlatRate(false);
+    }
+  }
+
+  async function deleteMaintenanceConfiguration(rate: Rate, label: string) {
+    if (!rate._id || !window.confirm(`Delete maintenance for ${label}? Existing bills will remain unchanged.`)) return;
+    const result = await act(
+      () => apiFetch(`/maintenance-config/${rate._id}`, { method: "DELETE" }),
+      `Maintenance deleted for ${label}.`,
+    );
+    if (result !== undefined) {
+      if (flatRateConfiguration?._id === rate._id) {
+        setFlatRateEditor(null);
+        setFlatRateConfiguration(null);
+      }
+      if (editingSocietyRateId === rate._id) {
+        setEditingSocietyRateId(null);
+        setRateAmount("");
+      }
     }
   }
 
@@ -1050,7 +1098,7 @@ export default function SocietyManagementPage() {
                     <h2 className="text-sm font-semibold">Set maintenance for Flat {flatRateEditor.number}</h2>
                     <p className="mt-1 text-xs text-muted-foreground">{flatRateEditor.bhkType} · configure a fixed monthly amount or an area-based rate for this flat only.</p>
                   </div>
-                  <button type="button" onClick={() => setFlatRateEditor(null)} className={ghostBtn}>Close</button>
+                  <button type="button" onClick={() => { setFlatRateEditor(null); setFlatRateConfiguration(null); }} className={ghostBtn}>Close</button>
                 </div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="block text-xs font-medium text-foreground">
@@ -1087,9 +1135,21 @@ export default function SocietyManagementPage() {
                     Estimated monthly maintenance: ₹{(((flatRateAreaBasis === "builtup" ? flatRateEditor.builtupArea : flatRateEditor.carpetArea) ?? 0) * (Number(flatRateAmount) || 0)).toLocaleString("en-IN", { maximumFractionDigits: 2 })}
                   </p>
                 )}
-                <button type="button" onClick={() => void saveFlatRate()} disabled={savingFlatRate} className={`${primaryBtn} mt-4`}>
-                  {savingFlatRate ? "Saving…" : "Save flat maintenance"}
-                </button>
+                <div className="mt-4 flex flex-wrap items-center gap-2">
+                  {flatRateConfiguration?._id && (
+                    <button
+                      type="button"
+                      onClick={() => void deleteMaintenanceConfiguration(flatRateConfiguration, `Flat ${flatRateEditor.number}`)}
+                      disabled={savingFlatRate || loading}
+                      className="h-10 rounded-[10px] border border-destructive/30 px-4 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50"
+                    >
+                      Delete maintenance
+                    </button>
+                  )}
+                  <button type="button" onClick={() => void saveFlatRate()} disabled={savingFlatRate || loading} className={primaryBtn}>
+                  {savingFlatRate ? "Saving…" : flatRateConfiguration?._id ? "Update flat maintenance" : "Save flat maintenance"}
+                  </button>
+                </div>
               </section>
             )}
             </div>
@@ -1275,9 +1335,25 @@ export default function SocietyManagementPage() {
                     <span className="mb-1.5 block text-xs font-medium text-foreground">Monthly amount (₹)</span>
                     <input className={input} value={rateAmount} onChange={(event) => setRateAmount(event.target.value)} type="number" min="0" placeholder="Monthly ₹" />
                   </label>
-                  <button className={primaryBtn} disabled={!effectiveRateBhk || !rateAmount} onClick={() => void addRate()}>
-                    Save rate
-                  </button>
+                  <div className="flex gap-2">
+                    {editingSocietyRateId && (
+                      <button
+                        type="button"
+                        className={ghostBtn}
+                        onClick={() => {
+                          setEditingSocietyRateId(null);
+                          setRateAmount("");
+                          setRateCustomBhk("");
+                          setRateBhkPreset("2 BHK");
+                        }}
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    <button className={primaryBtn} disabled={!effectiveRateBhk || !rateAmount} onClick={() => void addRate()}>
+                      {editingSocietyRateId ? "Update rate" : "Save rate"}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1285,7 +1361,23 @@ export default function SocietyManagementPage() {
                 <h3 className="text-xs font-semibold text-foreground">Configured rates</h3>
                 {rates.length === 0 && <p className="text-xs text-muted-foreground">No rates configured yet.</p>}
                 {rates.map((rate, index) => (
-                  <div key={`${rate.scope}-${rate.bhkType}-${index}`} className="flex justify-between rounded-xl border border-border/70 p-3 text-xs">
+                  <div key={rate._id ?? `${rate.scope}-${rate.bhkType}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border/70 p-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      {rate.scope === "society" && (
+                        <button type="button" onClick={() => editSocietyRate(rate)} className="text-primary underline underline-offset-2">
+                          Edit
+                        </button>
+                      )}
+                      {rate._id && (
+                        <button
+                          type="button"
+                          onClick={() => void deleteMaintenanceConfiguration(rate, `${rate.scope} ${rate.bhkType}`)}
+                          className="text-destructive underline underline-offset-2"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
                     <span>
                       {rate.scope} · {rate.bhkType}
                     </span>
