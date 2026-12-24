@@ -533,6 +533,7 @@ export default function SocietyManagementPage() {
         : selection.propertyType;
     const amountPaise = rule.amountMode === "per_sqft" ? rule.perSqftRatePaise ?? 0 : rule.baseAmountPaise ?? 0;
     setEditingPricingRuleId(rule._id ?? null);
+    setTab("rates");
     setQuickRule({
       name: rule.name ?? `${selection.propertyType} ${selection.area} sq. ft. rate`,
       bhkType: flatType,
@@ -548,6 +549,9 @@ export default function SocietyManagementPage() {
     });
     setError("");
     setNotice("Edit the selected area and parking rate below, then save the update.");
+    window.setTimeout(() => {
+      document.getElementById("maintenance-rule-editor")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 0);
   }
 
   async function deletePricingRule(rule: MaintenanceRule, selection: MaintenanceRateSelection) {
@@ -1301,10 +1305,10 @@ export default function SocietyManagementPage() {
                 onEdit={editPricingRule}
                 onDelete={(rule, selection) => { void deletePricingRule(rule, selection); }}
               />
-              <section className="mb-5 rounded-xl border border-border/70 bg-card p-4">
+              <section id="maintenance-rule-editor" className={`mb-5 rounded-xl border bg-card p-4 ${editingPricingRuleId ? "border-primary/50 ring-2 ring-primary/10" : "border-border/70"}`}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h2 className="text-sm font-semibold">Add a maintenance rule</h2>
+                    <h2 className="text-sm font-semibold">{editingPricingRuleId ? "Edit maintenance rule" : "Add a maintenance rule"}</h2>
                     <p className="mt-1 text-[11px] text-muted-foreground">Create different rates for small/large 2 BHK flats, parking/no parking and rented/owner-occupied flats.</p>
                   </div>
                   <span className="rounded-md bg-muted px-2 py-1 text-[10px] text-muted-foreground">{hasActivePricingPlan ? "Active plan" : "No active plan"}</span>

@@ -210,10 +210,10 @@ export default function MaintenanceRateSelector({
                                             : `₹${(amount / 100).toLocaleString("en-IN")}/month`}
                                       </span>
                                       </button>
-                                      {rule?._id && (onEdit || onDelete) && (
+                                      {(onEdit || (rule?._id && onDelete)) && (
                                         <div className="mt-2 flex items-center gap-3 border-t border-border/60 pt-2">
                                           {onEdit && (
-                                            <button type="button" className="text-[10px] font-medium text-primary underline underline-offset-2" onClick={() => onEdit(rule, selection)}>
+                                            <button type="button" className="text-[10px] font-medium text-primary underline underline-offset-2" onClick={() => rule ? onEdit(rule, selection) : onSelect(selection)}>
                                               Edit rate
                                             </button>
                                           )}
