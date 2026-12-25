@@ -11,7 +11,7 @@ type Mode = "resident" | "society-admin" | "web-admin";
 
 function resolveMode(pathname: string): Mode {
   if (pathname.startsWith("/main-admin")) return "web-admin";
-  if (["/admin", "/payment-requests", "/watchman", "/security-watchmen", "/society-management", "/role-applications"].some((path) => pathname.startsWith(path))) return "society-admin";
+  if (["/admin", "/payment-requests", "/watchman", "/security-watchmen", "/society-management", "/role-requests"].some((path) => pathname.startsWith(path))) return "society-admin";
   return "resident";
 }
 

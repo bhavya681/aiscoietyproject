@@ -2,12 +2,13 @@ import type { NextRequest } from "next/server";
 import { apiError, apiSuccess } from "@/app/lib/apiResponse";
 import { isValidObjectId } from "@/app/lib/auth";
 import { getCurrentAuthenticatedUser } from "@/app/lib/sessionAuth";
-import { requireSocietyPermission } from "@/app/lib/society";
+import { getSocietyContext, requireSocietyPermission } from "@/app/lib/society";
 import { connectDB } from "@/app/lib/mongodb";
 import Membership from "@/app/models/Membership";
 import Society from "@/app/models/Society";
 import RoleApplication, { ROLE_APPLICATION_ROLES } from "@/app/models/RoleApplication";
 import { notifySocietyAdminsBestEffort } from "@/app/lib/notifications";
+import { ROLE_APPLICATION_CATALOG } from "@/app/lib/roleApplicationCatalog";
 
 function serialize(row: Record<string, unknown>) {
   const applicant = row.applicantId && typeof row.applicantId === "object" ? row.applicantId as { _id: unknown; name?: string; email?: string; phone?: string } : null;
@@ -34,9 +35,37 @@ export async function GET(request: NextRequest) {
     if (!auth || !isValidObjectId(auth.userId)) return apiError("Authentication required.", 401);
     await connectDB();
     const mine = request.nextUrl.searchParams.get("mine") === "1";
+    const options = request.nextUrl.searchParams.get("options") === "1";
     if (mine) {
       const rows = await RoleApplication.find({ applicantId: auth.userId }).populate("societyId", "name").sort({ createdAt: -1 }).lean();
       return apiSuccess({ applications: rows.map((row) => serialize(row as unknown as Record<string, unknown>)) }, "Applications fetched.", 200);
+    }
+    if (options) {
+      const context = await getSocietyContext(request);
+      if (!context.ok) return apiError(context.message, context.status);
+
+      const assignments = await Membership.find({
+        societyId: context.context.societyId,
+        status: "active",
+        role: { $in: ROLE_APPLICATION_CATALOG.map((item) => item.role) },
+      }).select("role userId").lean();
+      const assignedRoles = new Set(assignments.map((item) => String(item.role)));
+      const pending = await RoleApplication.find({
+        applicantId: auth.userId,
+        societyId: context.context.societyId,
+        status: { $in: ["pending", "under_review"] },
+      }).select("requestedRole").lean();
+      const pendingRoles = new Set(pending.map((item) => String(item.requestedRole)));
+
+      return apiSuccess({
+        society: { _id: context.context.societyId, name: context.context.society.name },
+        currentRole: context.context.membershipRole,
+        roles: ROLE_APPLICATION_CATALOG.map((item) => ({
+          ...item,
+          open: item.role !== context.context.membershipRole && !assignedRoles.has(item.role) && !pendingRoles.has(item.role),
+          pending: pendingRoles.has(item.role),
+        })),
+      }, "Available roles fetched.", 200);
     }
     const gate = await requireSocietyPermission(request, "manage_role_applications");
     if (!gate.ok) return gate.response;
@@ -61,12 +90,31 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body.inviteCode !== "string") return apiError("A society invite code is required.", 400);
     const requestedRole = typeof body.requestedRole === "string" ? body.requestedRole : "";
     if (!(ROLE_APPLICATION_ROLES as readonly string[]).includes(requestedRole)) return apiError("Select a valid joining type or society role.", 400);
-    if (requestedRole !== "resident" && typeof body.reason !== "string") return apiError("Add a reason for requesting this role.", 400);
     await connectDB();
-    const society = await Society.findOne({ inviteCode: body.inviteCode.trim().toUpperCase() }).select("_id name").lean();
-    if (!society) return apiError("No society matches that invite code.", 404);
-    const existing = await Membership.findOne({ userId: auth.userId, societyId: society._id });
+    const inviteCode = typeof body.inviteCode === "string" ? body.inviteCode.trim().toUpperCase() : "";
+    let society: { _id: unknown; name: string } | null = null;
+    let existing = null;
+
+    if (inviteCode) {
+      society = await Society.findOne({ inviteCode }).select("_id name").lean();
+      if (!society) return apiError("No society matches that invite code.", 404);
+      existing = await Membership.findOne({ userId: auth.userId, societyId: society._id });
+    } else {
+      const context = await getSocietyContext(request);
+      if (!context.ok) return apiError(context.message, context.status);
+      if (requestedRole === "resident") return apiError("An invite code is required to join a society.", 400);
+      society = { _id: context.context.societyId, name: context.context.society.name };
+      existing = await Membership.findOne({ userId: auth.userId, societyId: society._id });
+      if (!existing || existing.status !== "active") return apiError("Join the society as a resident before requesting a committee role.", 409);
+    }
+
     if (existing?.status === "active" && requestedRole === "resident") return apiError("You are already an active member of this society.", 409);
+    if (requestedRole !== "resident" && existing?.status !== "active") return apiError("You must be an active society member before requesting this role.", 409);
+    if (requestedRole !== "resident" && existing?.role === requestedRole) return apiError("You already have this role in the active society.", 409);
+    if (requestedRole !== "resident") {
+      const assigned = await Membership.exists({ societyId: society._id, role: requestedRole, status: "active", userId: { $ne: auth.userId } });
+      if (assigned) return apiError("This role is not currently open for applications.", 409);
+    }
     const duplicate = await RoleApplication.findOne({ applicantId: auth.userId, societyId: society._id, requestedRole, status: { $in: ["pending", "under_review"] } }).lean();
     if (duplicate) return apiError("An application for this role is already pending.", 409);
     const membership = existing ?? await Membership.create({ userId: auth.userId, societyId: society._id, role: "resident", status: "invited" });
@@ -81,7 +129,7 @@ export async function POST(request: NextRequest) {
       supportingDocuments: Array.isArray(body.supportingDocuments) ? body.supportingDocuments.filter((item): item is string => typeof item === "string").slice(0, 10) : [],
       history: [{ status: "pending", actorId: auth.userId }],
     });
-    await notifySocietyAdminsBestEffort({ societyId: String(society._id), excludeUserId: auth.userId, type: "role_application.submitted", title: "New society application", message: `A ${requestedRole.replace("_", " ")} application is awaiting review.`, metadata: { applicationId: String(application._id), link: "/role-applications" }, idempotencyKeyFor: (id) => `role-application:${application._id}:${id}` });
+    await notifySocietyAdminsBestEffort({ societyId: String(society._id), excludeUserId: auth.userId, type: "role_application.submitted", title: "New role application", message: `A ${requestedRole.replaceAll("_", " ")} application is awaiting review.`, metadata: { applicationId: String(application._id), link: "/role-requests" }, idempotencyKeyFor: (id) => `role-application:${application._id}:${id}` });
     return apiSuccess({ application: serialize(application.toObject() as unknown as Record<string, unknown>) }, "Application submitted for approval.", 201);
   } catch (error) {
     console.error("Role application create error:", error);

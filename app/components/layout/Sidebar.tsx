@@ -47,6 +47,10 @@ const SUPPORT_NAVIGATION = [
   { name: "My flats", href: "/my-flats", icon: Home },
 ] as const;
 
+const ROLE_REQUEST_NAVIGATION = [
+  { name: "Apply for Role", href: "/role-applications", icon: UserPlus },
+] as const;
+
 const ADMIN_NAVIGATION = [
   { name: "Committee workspace", href: "/admin", icon: Shield },
   { name: "Buildings, wings & flats", href: "/society-management?tab=structure", icon: Building2 },
@@ -55,7 +59,7 @@ const ADMIN_NAVIGATION = [
   { name: "Pricing Rules", href: "/admin/maintenance/pricing", icon: Percent },
   { name: "Payment settings", href: "/payment-settings", icon: ClipboardList },
   { name: "Payment approvals", href: "/payment-requests", icon: ClipboardList },
-  { name: "Role applications", href: "/role-applications", icon: UserPlus },
+  { name: "Role requests", href: "/role-requests", icon: UserPlus },
   { name: "Reports & Charts", href: "/admin/reports", icon: TrendingUp },
   { name: "Security & Watchmen", href: "/security-watchmen", icon: ShieldCheck },
 ] as const;
@@ -218,6 +222,16 @@ export default function Sidebar({ role, user, isPlatformAdmin, onCollapse }: Sid
             />
           </div>
         )}
+
+        <div className="mt-5">
+          <NavGroup
+            label="Requests"
+            items={ROLE_REQUEST_NAVIGATION}
+            pathname={pathname}
+            search={searchParams.toString()}
+            collapsed={collapsed}
+          />
+        </div>
 
         {!watchmanOnly && (
           <div className="mt-5">
@@ -574,6 +588,7 @@ export function MobileSidebar({
   const groups = [
     ...(!watchmanOnly ? [{ label: "Workspace", items: WORKSPACE_NAVIGATION }] : []),
     ...(!watchmanOnly ? [{ label: "Your account", items: SUPPORT_NAVIGATION }] : []),
+    { label: "Requests", items: ROLE_REQUEST_NAVIGATION },
     ...(!watchmanOnly ? [{ label: "Society", items: SOCIETY_NAVIGATION }] : []),
     ...(committeeItems.length > 0
       ? [{ label: committeeLabel(societyRole), items: committeeItems }]

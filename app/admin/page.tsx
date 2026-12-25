@@ -553,6 +553,7 @@ export default function AdminPage() {
                 <QuickAction label="Members & roles" desc="Promote admin (1 at a time), remove" onClick={() => setActiveTab("members")} icon={<Users className="h-4 w-4" />} />
                 <QuickAction label="Reports & charts" desc="Reports and charts in one place" href="/admin/reports" icon={<LayoutGrid className="h-4 w-4" />} />
                 <QuickAction label="Audit & notifications" desc="See who changed what" onClick={() => setActiveTab("logs")} icon={<Bell className="h-4 w-4" />} />
+                <QuickAction label="Role requests" desc="Review applications and assign access" href="/role-requests" icon={<UserPlus className="h-4 w-4" />} />
               </div>
               <div className="mt-5 grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-border/70 bg-muted/20 p-3"><p className="text-[11px] text-muted-foreground">Total billed</p><p className="mt-1 text-base font-semibold text-foreground">{loading ? "" : formatINRFromPaise(billingStats?.billedPaise ?? 0)}</p></div>
