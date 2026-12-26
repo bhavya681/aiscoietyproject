@@ -87,7 +87,10 @@ export async function POST(request: NextRequest) {
     const auth = await getCurrentAuthenticatedUser(request);
     if (!auth || !isValidObjectId(auth.userId)) return apiError("Authentication required.", 401);
     const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-    if (!body || typeof body.inviteCode !== "string") return apiError("A society invite code is required.", 400);
+    if (!body) return apiError("Application details are required.", 400);
+    if (body.inviteCode !== undefined && typeof body.inviteCode !== "string") {
+      return apiError("Invite code must be a string when provided.", 400);
+    }
     const requestedRole = typeof body.requestedRole === "string" ? body.requestedRole : "";
     if (!(ROLE_APPLICATION_ROLES as readonly string[]).includes(requestedRole)) return apiError("Select a valid joining type or society role.", 400);
     await connectDB();
