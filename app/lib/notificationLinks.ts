@@ -33,6 +33,12 @@ export function getNotificationLink(notification: LinkableNotification): string 
       return "/my-flats";
     case "society_admin.transfer_completed":
       return "/society-management";
+    case "role_application.submitted":
+      return "/role-requests";
+    case "role_application.approved":
+    case "role_application.rejected":
+    case "role_application.revoked":
+      return "/role-applications";
     case "bill.generated":
     case "maintenance.bill_issued": {
       const billId = typeof metadata.billId === "string" ? metadata.billId : "";

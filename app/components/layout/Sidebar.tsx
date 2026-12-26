@@ -90,6 +90,7 @@ function committeeLabel(role?: MembershipRole | null) {
 
 const WATCHMAN_NAVIGATION = [
   { name: "Watchman dashboard", href: "/watchman", icon: ShieldCheck },
+  { name: "Visitor & delivery approvals", href: "/security-visitors", icon: DoorOpen },
 ] as const;
 
 const SECURITY_NAVIGATION = [

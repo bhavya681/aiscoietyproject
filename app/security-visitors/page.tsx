@@ -45,7 +45,7 @@ export default function SecurityVisitorsPage() {
 
   async function createRequest(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setNotice("");
-    try { await apiFetch("/security/visitors", { method: "POST", body: { flatId, visitorName, visitorPhone, deliveryCompany, purpose } }); setNotice("Resident approval request sent."); setFlatId(""); setVisitorName(""); setVisitorPhone(""); setDeliveryCompany(""); setPurpose(""); await load(); }
+    try { await apiFetch("/security/visitors", { method: "POST", body: { flatId, visitorName, visitorPhone, deliveryCompany, deliveryCategory: deliveryCompany.trim() ? "delivery" : "visitor", purpose } }); setNotice(`${deliveryCompany.trim() ? "Delivery" : "Visitor"} approval request sent to the resident.`); setFlatId(""); setVisitorName(""); setVisitorPhone(""); setDeliveryCompany(""); setPurpose(""); await load(); }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not create request."); }
     finally { setBusy(false); }
   }
